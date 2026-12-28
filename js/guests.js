@@ -90,7 +90,7 @@ function guestMats(tex) {
 
 const MOUTH_FOR = {
   idle: 'cat', think: 'flat', nervous: 'wavy', smug: 'smile', laugh: 'grin', shocked: 'open',
-  soaked: 'open', cheer: 'grin', twist: 'flat', out: 'wavy',
+  soaked: 'open', cheer: 'grin', twist: 'flat', out: 'wavy', listen: 'flat', toast: 'grin', dare: 'grin', gasp: 'open',
 };
 
 export class Guest {
@@ -123,6 +123,7 @@ export class Guest {
     this.solids = [];
     this.eyes = [];
     this.brows = [];
+    this.arms = [];
     this.flippers = [];
     this.mouth = null;
     this.mouthKind = 'cat';
@@ -135,9 +136,11 @@ export class Guest {
     this.out = false;
     this.lean = 0;
     this.soakT = 0;
+    this.twistPulse = 0;
+    this.recoilT = 0;
     this.blinkT = 1 + Math.random() * 3;
     this.phase = Math.random() * 6;
-    this.cur = { tiltZ: 0, pitch: 0, brow: 0, eye: 1, beak: 0 };
+    this.cur = { tiltZ: 0, pitch: 0, yaw: 0, brow: 0, eye: 1, beak: 0, armReach: 0, armRaise: 0, armFlail: 0 };
 
     if (kind === 'fox') this._buildFox();
     else if (kind === 'bear') this._buildBear();
@@ -210,12 +213,16 @@ export class Guest {
 
   _arms(sleeve, paw, pawScale = 1) {
     [-1, 1].forEach((s) => {
-      this.upper.add(sph(0.092, sleeve, s * 0.215, 0.7, 0.03, 1, 0.9, 1, 20));
-      const arm = sph(0.085, sleeve, s * 0.25, 0.57, 0.17, 1, 2.1, 1, 20);
+      const shoulder = new THREE.Group();
+      shoulder.position.set(s * 0.215, 0.7, 0.03);
+      shoulder.add(sph(0.092, sleeve, 0, 0, 0, 1, 0.9, 1, 20));
+      const arm = sph(0.085, sleeve, s * 0.035, -0.13, 0.14, 1, 2.1, 1, 20);
       arm.rotation.x = -0.95;
       arm.rotation.z = s * 0.2;
-      this.upper.add(arm);
-      this.upper.add(sph(0.088 * pawScale, paw, s * 0.27, 0.41, 0.37, 1.1, 0.8, 1.15, 20));
+      shoulder.add(arm);
+      shoulder.add(sph(0.088 * pawScale, paw, s * 0.055, -0.29, 0.34, 1.1, 0.8, 1.15, 20));
+      this.upper.add(shoulder);
+      this.arms.push({ g: shoulder, side: s });
     });
   }
 
@@ -427,8 +434,13 @@ export class Guest {
 
   soak() {
     this.soakT = 1;
+    this.recoilT = 1;
     this.foam.visible = true;
     this.setMood('soaked', 2.2);
+  }
+
+  twistPunch() {
+    this.twistPulse = 1;
   }
 
   setOut(out) {
@@ -442,6 +454,8 @@ export class Guest {
     this.mood = 'idle';
     this.moodT = 0;
     this.soakT = 0;
+    this.recoilT = 0;
+    this.twistPulse = 0;
     this.foam.visible = false;
     this.foam.scale.setScalar(0.001);
   }
@@ -452,44 +466,77 @@ export class Guest {
       this.mood = this.out ? 'out' : 'idle';
       this.moodT = this.out ? 999 : 0;
     }
+    this.twistPulse = Math.max(0, this.twistPulse - dt * 4.5);
+    this.recoilT = Math.max(0, this.recoilT - dt * 1.4);
+
     let leanT = 0;
     let tiltZ = Math.sin(t * 0.9 + this.phase) * 0.05;
     let pitch = 0;
+    let yaw = 0;
     let bounce = 0;
     let jitter = 0;
     let brow = 0;
     let eye = 1;
     let beak = 0;
     let sweat = false;
+    let armReach = 0;
+    let armRaise = 0;
+    let armFlail = 0;
+
     switch (this.mood) {
-      case 'think': tiltZ = 0.22; brow = 0.25; pitch = -0.06; break;
-      case 'nervous': jitter = 0.012; brow = 0.6; sweat = true; leanT = -0.08; beak = 0.25; break;
-      case 'smug': tiltZ = -0.16; pitch = -0.1; brow = -0.45; eye = 0.62; break;
-      case 'laugh': bounce = 1; eye = 0.28; pitch = -0.2; beak = 0.7; break;
-      case 'shocked': eye = 1.25; brow = 0.7; leanT = -0.16; beak = 0.9; break;
-      case 'soaked': jitter = 0.018; brow = 0.6; eye = 0.85; beak = 0.5; break;
-      case 'cheer': bounce = 1.5; eye = 0.35; pitch = -0.22; beak = 0.8; break;
-      case 'twist': leanT = 0.24; brow = -0.3; pitch = 0.12; break;
-      case 'out': leanT = -0.16; pitch = 0.34; eye = 0.35; brow = 0.45; tiltZ = 0.14; break;
+      case 'think': tiltZ = 0.22; brow = 0.28; pitch = -0.06; armRaise = 0.25; break;
+      case 'listen': leanT = 0.26; tiltZ = 0.44; yaw = -0.25; brow = 0.35; eye = 0.72; armRaise = 0.65; break;
+      case 'toast': leanT = -0.06; bounce = 0.65; pitch = -0.18; eye = 0.55; armRaise = 1.25; break;
+      case 'dare': leanT = 0.28; pitch = -0.12; brow = -0.65; eye = 1.15; armReach = 1.2; break;
+      case 'gasp': leanT = -0.16; pitch = -0.1; brow = 0.7; eye = 1.28; beak = 0.85; armRaise = 0.9; break;
+      case 'nervous': jitter = 0.014; brow = 0.65; sweat = true; leanT = -0.1; beak = 0.3; armRaise = 0.4; break;
+      case 'smug': tiltZ = -0.18; pitch = -0.12; brow = -0.45; eye = 0.62; break;
+      case 'laugh': bounce = 1.15; eye = 0.26; pitch = -0.22; beak = 0.75; armFlail = 0.75; break;
+      case 'shocked': eye = 1.32; brow = 0.75; leanT = -0.2; beak = 0.95; armRaise = 1.15; break;
+      case 'soaked': jitter = 0.022; brow = 0.65; eye = 0.85; beak = 0.65; leanT = -0.34 * Math.sin(this.recoilT * Math.PI) - 0.14; armFlail = 1.35; break;
+      case 'cheer': bounce = 1.6; eye = 0.35; pitch = -0.24; beak = 0.85; armRaise = 1.35; armFlail = 0.8; break;
+      case 'twist': leanT = 0.32 + this.twistPulse * 0.12; brow = -0.35; pitch = 0.14; armReach = 1.15 + this.twistPulse * 0.35; break;
+      case 'out': leanT = -0.18; pitch = 0.36; eye = 0.32; brow = 0.45; tiltZ = 0.16; break;
       default: break;
     }
-    const k = Math.min(1, dt * 9);
-    this.lean += (leanT - this.lean) * Math.min(1, dt * 6);
+
+    const k = Math.min(1, dt * 10);
+    this.lean += (leanT - this.lean) * Math.min(1, dt * 8);
     this.upper.rotation.x = this.lean;
     const c = this.cur;
     c.tiltZ += (tiltZ - c.tiltZ) * k;
     c.pitch += (pitch - c.pitch) * k;
+    c.yaw += (yaw - c.yaw) * k;
     c.brow += (brow - c.brow) * k;
     c.eye += (eye - c.eye) * k;
     c.beak += (beak - c.beak) * k;
+    c.armReach += (armReach - c.armReach) * k;
+    c.armRaise += (armRaise - c.armRaise) * k;
+    c.armFlail += (armFlail - c.armFlail) * k;
 
     const breath = Math.sin(t * 2.1 + this.phase);
-    const hop = Math.abs(Math.sin(t * 11)) * bounce;
-    this.root.position.y = this.baseY + breath * 0.006 + hop * 0.05;
-    this.root.scale.set(this.baseScale * (1 - hop * 0.03), this.baseScale * (1 + breath * 0.008 + hop * 0.05), this.baseScale * (1 - hop * 0.03));
-    this.headPivot.rotation.z = c.tiltZ + (jitter ? (Math.random() - 0.5) * jitter * 6 : 0);
+    const hop = Math.abs(Math.sin(t * 11.5)) * bounce;
+    const squash = this.twistPulse * 0.08 + hop * 0.05;
+    this.root.position.y = this.baseY + breath * 0.006 + hop * 0.065;
+    this.root.scale.set(
+      this.baseScale * (1 - hop * 0.03 + this.twistPulse * 0.05),
+      this.baseScale * (1 + breath * 0.008 + squash - this.twistPulse * 0.06),
+      this.baseScale * (1 - hop * 0.03 + this.twistPulse * 0.05)
+    );
+    this.headPivot.rotation.z = c.tiltZ + (jitter ? (Math.random() - 0.5) * jitter * 6.5 : 0);
     this.headPivot.rotation.x = c.pitch;
+    this.headPivot.rotation.y = c.yaw;
     this.root.position.x = SEAT_POS[this.seatIdx].x + (jitter ? (Math.random() - 0.5) * jitter : 0);
+
+    // Expressive articulated arm/paw choreography (reaching, wrenching, toasting, flailing!)
+    const wrench = Math.sin(this.twistPulse * Math.PI) * 0.35;
+    for (const a of this.arms) {
+      const wave = Math.sin(t * 16 + a.side * 1.4) * c.armFlail * 0.45;
+      const sideBias = this.mood === 'toast' || this.mood === 'listen' ? (a.side > 0 ? 1 : 0.15) : 1;
+      a.g.rotation.x = -c.armReach * 0.45 - c.armRaise * 0.85 * sideBias + wave - wrench;
+      a.g.rotation.y = -a.side * c.armReach * 0.42 + a.side * wrench * 0.6;
+      a.g.rotation.z = a.side * (c.armRaise * 0.35 * sideBias + Math.abs(wave) * 0.5);
+    }
 
     for (const b of this.brows) {
       b.rotation.z = -b.userData.side * c.brow * 0.6;
@@ -525,12 +572,17 @@ export class Guest {
       this.lowerBeak.rotation.x = c.beak * 0.5 + (this.mood === 'laugh' || this.mood === 'cheer' ? Math.abs(Math.sin(t * 14)) * 0.3 : 0);
     }
     for (const f of this.flippers) {
-      const flap = this.mood === 'laugh' || this.mood === 'cheer' ? Math.sin(t * 18) * 0.35 : (this.mood === 'shocked' ? 0.5 : Math.sin(t * 1.6 + f.side) * 0.04);
+      const flap = (this.mood === 'laugh' || this.mood === 'cheer' || this.mood === 'soaked')
+        ? Math.sin(t * 18 + f.side) * 0.48
+        : (this.mood === 'shocked' || this.mood === 'gasp' || this.mood === 'toast'
+          ? 0.62
+          : (this.mood === 'twist' ? 0.35 + wrench : Math.sin(t * 1.6 + f.side) * 0.04));
       f.g.rotation.z = f.side * (0.35 + Math.max(0, flap));
+      f.g.rotation.x = -c.armReach * 0.55 - wrench * 0.5;
     }
     if (this.tail) {
-      const wag = this.mood === 'cheer' || this.mood === 'laugh' ? 0.3 : 0.1;
-      this.tail.rotation.z = this.tailBase + Math.sin(t * (wag > 0.2 ? 9 : 2.5) + this.phase) * wag;
+      const wag = (this.mood === 'cheer' || this.mood === 'laugh' || this.mood === 'toast') ? 0.36 : (this.mood === 'twist' ? 0.24 : 0.1);
+      this.tail.rotation.z = this.tailBase + Math.sin(t * (wag > 0.2 ? 10 : 2.6) + this.phase) * wag;
     }
 
     this.sweat.visible = sweat;
@@ -546,9 +598,10 @@ export class Guest {
       if (this.soakT <= 0.001) this.foam.visible = false;
     }
     if (this.hat && this.hatBase) {
+      const popLift = Math.sin(this.recoilT * Math.PI) * 0.26;
       const knock = Math.min(1, this.soakT * 1.4);
-      this.hat.position.set(this.hatBase.pos.x + knock * 0.08, this.hatBase.pos.y + knock * 0.06, this.hatBase.pos.z - knock * 0.05);
-      this.hat.rotation.set(this.hatBase.rot.x - knock * 0.3, this.hatBase.rot.y, this.hatBase.rot.z - knock * 0.55);
+      this.hat.position.set(this.hatBase.pos.x + knock * 0.08, this.hatBase.pos.y + knock * 0.06 + popLift, this.hatBase.pos.z - knock * 0.05);
+      this.hat.rotation.set(this.hatBase.rot.x - knock * 0.3 - popLift * 0.9, this.hatBase.rot.y, this.hatBase.rot.z - knock * 0.55);
     }
   }
 }
