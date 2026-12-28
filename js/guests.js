@@ -1,11 +1,12 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Seat 0 = YOU (front, camera side), 1 = ROXY (left), 2 = BRUNO (back), 3 = WADDLES (right)
+// Seat 0 = YOU (front), 1 = ROXY (left), 2 = BRUNO (back), 3 = WADDLES (right)
+// All 3 guests sit cleanly OUTSIDE the r=1.18 luxury round table rim (ZERO clipping!)
 export const SEAT_POS = [
-  new THREE.Vector3(0, 0, 1.32),
-  new THREE.Vector3(-1.0, 0, -0.68),
-  new THREE.Vector3(0, 0, -1.5),
-  new THREE.Vector3(1.0, 0, -0.68),
+  new THREE.Vector3(0, 0, 1.38),
+  new THREE.Vector3(-1.36, 0, -0.84),
+  new THREE.Vector3(0, 0, -1.64),
+  new THREE.Vector3(1.36, 0, -0.84),
 ];
 
 const Z = new THREE.Vector3(0, 0, 1);
@@ -74,7 +75,10 @@ function guestMats(tex) {
     pengWhite: fur('#fcfaf5', '#ffffff', 0.6),
     beak: new THREE.MeshPhysicalMaterial({ color: '#f8a62a', roughness: 0.32, clearcoat: 0.7, envMapIntensity: 0.75 }),
     nose: new THREE.MeshPhysicalMaterial({ color: '#1b1218', roughness: 0.16, clearcoat: 1, envMapIntensity: 0.9 }),
-    burgundy: new THREE.MeshPhysicalMaterial({ color: '#8a1630', roughness: 0.38, sheen: 0.9, sheenColor: '#ff9ab0', envMapIntensity: 0.7 }),
+    burgundy: new THREE.MeshPhysicalMaterial({ color: '#9c1634', roughness: 0.34, sheen: 0.9, sheenColor: '#ff9ab0', envMapIntensity: 0.75 }),
+    velvetEmerald: new THREE.MeshPhysicalMaterial({ color: '#0d4432', roughness: 0.78, sheen: 1, sheenRoughness: 0.45, sheenColor: '#3ec48f', envMapIntensity: 0.45 }),
+    velvetRuby: new THREE.MeshPhysicalMaterial({ color: '#4c1020', roughness: 0.78, sheen: 1, sheenRoughness: 0.45, sheenColor: '#d45a76', envMapIntensity: 0.45 }),
+    velvetSapphire: new THREE.MeshPhysicalMaterial({ color: '#142048', roughness: 0.78, sheen: 1, sheenRoughness: 0.45, sheenColor: '#5c84d6', envMapIntensity: 0.45 }),
     feather: new THREE.MeshPhysicalMaterial({ color: '#fffaf2', roughness: 0.8, sheen: 1, sheenColor: '#ffffff' }),
     browDark: new THREE.MeshStandardMaterial({ color: '#3a1e12', roughness: 0.7 }),
     browLight: new THREE.MeshStandardMaterial({ color: '#b3a48f', roughness: 0.7 }),
@@ -102,13 +106,15 @@ export class Guest {
     this.m = guestMats(tex);
     const p = SEAT_POS[seatIdx];
     this.root = new THREE.Group();
-    this.baseY = kind === 'bear' ? -0.3 : -0.36;
-    this.baseScale = kind === 'bear' ? 1.24 : 1.12;
+    this.baseY = kind === 'bear' ? -0.26 : -0.32;
+    this.baseScale = kind === 'bear' ? 1.2 : 1.1;
     this.root.position.set(p.x, this.baseY, p.z);
     // Turn 3/4 toward the player so faces read clearly on a portrait phone
-    this.root.rotation.y = Math.atan2(0 - p.x, 2.6 - p.z);
+    this.root.rotation.y = Math.atan2(0 - p.x, 2.8 - p.z);
     this.root.scale.setScalar(this.baseScale);
     parent.add(this.root);
+
+    this._buildChair(kind, p, parent);
 
     this.upper = new THREE.Group();
     this.root.add(this.upper);
@@ -211,16 +217,69 @@ export class Guest {
     g.add(this.mouth);
   }
 
+  _buildChair(kind, pos, parent) {
+    // Plush Art-Deco Scalloped Velvet Lounge Chair framing each guest cleanly behind the table!
+    const velvet = kind === 'fox' ? this.m.velvetEmerald : (kind === 'bear' ? this.m.velvetRuby : this.m.velvetSapphire);
+    const cg = new THREE.Group();
+    cg.position.set(pos.x, -0.36, pos.z);
+    cg.rotation.y = Math.atan2(0 - pos.x, 2.8 - pos.z);
+
+    // Velvet cushion base
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.40, 0.16, 24), velvet);
+    seat.position.set(0, 0.04, -0.05);
+    cg.add(seat);
+
+    // 5 scalloped Art-Deco fluted shell backrest ribs curving behind the guest!
+    for (let i = -2; i <= 2; i++) {
+      const ang = i * 0.34;
+      const ribH = 0.92 - Math.abs(i) * 0.07;
+      const rib = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, ribH, 8, 14), velvet);
+      rib.position.set(Math.sin(ang) * 0.44, 0.50 - Math.abs(i) * 0.03, -0.44 * Math.cos(ang));
+      rib.rotation.x = -0.10;
+      rib.rotation.z = -ang * 0.16;
+      cg.add(rib);
+    }
+
+    // Gleaming curved gold-brass Art-Deco backrest rail
+    const archPts = [];
+    for (let k = 0; k <= 12; k++) {
+      const a = -0.78 + (k / 12) * 1.56;
+      const h = 1.04 - Math.pow(a / 0.8, 2) * 0.22;
+      archPts.push(new THREE.Vector3(Math.sin(a) * 0.50, h, -0.48 * Math.cos(a) - 0.02));
+    }
+    const archRail = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.024, 8, false),
+      this.s.gold
+    );
+    cg.add(archRail);
+
+    // Gold base trim & pedestal leg down to floor
+    const baseTrim = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.018, 6, 28), this.s.gold);
+    baseTrim.rotation.x = Math.PI / 2;
+    baseTrim.position.set(0, -0.04, -0.05);
+    cg.add(baseTrim);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 0.85, 14), this.s.gold);
+    leg.position.set(0, -0.46, -0.05);
+    cg.add(leg);
+
+    parent.add(cg);
+    this.chair = cg;
+  }
+
   _arms(sleeve, paw, pawScale = 1) {
+    // Seamless curved plush TubeGeometry arms (ZERO doll-joint shoulder seams!)
     [-1, 1].forEach((s) => {
       const shoulder = new THREE.Group();
-      shoulder.position.set(s * 0.215, 0.7, 0.03);
-      shoulder.add(sph(0.092, sleeve, 0, 0, 0, 1, 0.9, 1, 20));
-      const arm = sph(0.085, sleeve, s * 0.035, -0.13, 0.14, 1, 2.1, 1, 20);
-      arm.rotation.x = -0.95;
-      arm.rotation.z = s * 0.2;
-      shoulder.add(arm);
-      shoulder.add(sph(0.088 * pawScale, paw, s * 0.055, -0.29, 0.34, 1.1, 0.8, 1.15, 20));
+      shoulder.position.set(s * 0.20, 0.68, 0.02);
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-s * 0.03, 0.02, -0.01),
+        new THREE.Vector3(s * 0.07, -0.08, 0.08),
+        new THREE.Vector3(s * 0.08, -0.22, 0.24),
+        new THREE.Vector3(s * 0.04, -0.25, 0.36),
+      ]);
+      const sleeveMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.074, 12, false), sleeve);
+      shoulder.add(sleeveMesh);
+      shoulder.add(sph(0.084 * pawScale, paw, s * 0.04, -0.25, 0.39, 1.08, 0.78, 1.15, 20));
       this.upper.add(shoulder);
       this.arms.push({ g: shoulder, side: s });
     });
@@ -356,7 +415,7 @@ export class Guest {
       w.rotation.z = sd * 0.25;
       bow.add(w);
     });
-    bow.add(sph(0.022, m.burgundy, 0, 0, 0.012, 1, 1, 1, 12));
+    bow.add(sph(0.026, s.gold, 0, 0, 0.015, 1, 1, 1, 12));
     this.upper.add(bow);
     [-1, 1].forEach((sd) => {
       const fl = new THREE.Group();
@@ -371,7 +430,7 @@ export class Guest {
 
     const h = this.head;
     this._solid(sph(R, m.pengNavy, 0, 0, 0, 1.04, 0.98, 1, 40));
-    [-1, 1].forEach((sd) => this._solid(sph(0.19, m.pengWhite, sd * 0.085, -0.035, 0.15, 1, 1.05, 0.85, 30)));
+    [-1, 1].forEach((sd) => this._solid(sph(0.20, m.pengWhite, sd * 0.082, -0.04, 0.148, 1.02, 1.06, 0.84, 36)));
     h.add(sph(0.075, m.beak, 0, -0.065, 0.315, 1.3, 0.52, 1.25, 20));
     this.lowerBeak = new THREE.Group();
     this.lowerBeak.position.set(0, -0.085, 0.27);
@@ -380,7 +439,7 @@ export class Guest {
     this._eyes(m.eyePeng, 0.3, 0.07, 0.088, 0.112);
     this._brows(m.browBlack, 0.29, 0.31, 0.038);
     this._blush(0.5, -0.1, 0.1);
-    // Gold monocle around the right eye
+    // Gold monocle around the right eye + fine dangling gold monocle chain!
     const eyeG = this.eyes[1].g;
     const mono = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.008, 8, 28), s.gold);
     mono.position.copy(eyeG.position);
@@ -388,6 +447,12 @@ export class Guest {
     mono.translateZ(0.01);
     mono.translateY(0.006);
     h.add(mono);
+    const chainPts = [
+      eyeG.position.clone().add(new THREE.Vector3(0.055, -0.015, 0.01)),
+      eyeG.position.clone().add(new THREE.Vector3(0.085, -0.12, 0.02)),
+      eyeG.position.clone().add(new THREE.Vector3(0.05, -0.25, -0.02)),
+    ];
+    h.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts), 14, 0.0045, 6, false), s.gold));
 
     const hat = new THREE.Group();
     hat.position.set(0.02, R * 0.86, -0.02);
