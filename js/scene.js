@@ -274,19 +274,30 @@ export class PartyScene {
 
     this.susanAngle = 0;
     this.susanTarget = 0;
+    this.turnDir = 1;
     this.shake = 0;
     this.recoil = 0;
+    this.bottleSquash = 0;
     this.pressure = 0;
+    this.inDangerZone = false;
+    this.chargeLevel = 0;
     this.tabAngle = 0;
     this.tabTarget = 0;
+    this.corkAngle = 0;
+    this.corkAngleTarget = 0;
+    this.corkTargetY = this.corkBaseY;
     this.bottleDrop = null;
     this.activeSeat = 0;
     this.fwTimer = 1.0;
     this.celebrateT = 0;
     this.flashI = 0;
     this.listenT = 0;
+    this.listenPop = null;
+    this.spinRingT = 0;
+    this.toastAnim = null;
     this.dareSeat = -1;
     this.dareT = 0;
+    this.dareBolt = null;
   }
 
   _mats() {
@@ -554,6 +565,38 @@ export class PartyScene {
       this.root.add(ring);
       return ring;
     });
+
+    // Orbiting directional turn-order chevrons around the lazy susan (shows CW / CCW turn flow!)
+    this.dirRing = new THREE.Group();
+    this.dirRing.position.set(BOTTLE_CENTER.x, 0.015, BOTTLE_CENTER.z);
+    this.dirArrowMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ffd97a').multiplyScalar(1.35),
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const arrowGeo = new THREE.ConeGeometry(0.045, 0.12, 3);
+    arrowGeo.rotateZ(-Math.PI / 2);
+    this.dirArrows = [];
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      const ar = new THREE.Mesh(arrowGeo, this.dirArrowMat);
+      ar.position.set(Math.sin(a) * 0.58, 0, Math.cos(a) * 0.58);
+      ar.rotation.y = a;
+      this.dirRing.add(ar);
+      this.dirArrows.push(ar);
+    }
+    this.root.add(this.dirRing);
+
+    // Expanding violet-gold vortex ring for SPIN prop!
+    this.spinRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.54, 48),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#d89eff').multiplyScalar(1.7), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+    );
+    this.spinRing.rotation.x = -Math.PI / 2;
+    this.spinRing.position.set(BOTTLE_CENTER.x, 0.03, BOTTLE_CENTER.z);
+    this.root.add(this.spinRing);
   }
 
   _bottle() {
@@ -608,11 +651,35 @@ export class PartyScene {
     this.corkGroup.add(this.tab);
     this.corkProto = this.corkGroup;
 
-    // Listen glow ring around neck
-    this.listenRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.012, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#9fe8ff').multiplyScalar(1.6), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    // Listen sonar ring + Red-Zone pressurized neck aura + Hold-charge halo!
+    this.listenRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.015, 8, 40), new THREE.MeshBasicMaterial({ color: new THREE.Color('#9fe8ff').multiplyScalar(1.7), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.listenRing.rotation.x = Math.PI / 2;
-    this.listenRing.position.y = 0.95;
+    this.listenRing.position.y = 0.96;
     this.bottleRig.add(this.listenRing);
+
+    this.pressureGlowMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ff6a3a').multiplyScalar(1.8),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.pressureGlow = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 32), this.pressureGlowMat);
+    this.pressureGlow.rotation.x = Math.PI / 2;
+    this.pressureGlow.position.y = 1.01;
+    this.bottleRig.add(this.pressureGlow);
+
+    this.chargeHaloMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#ffe590').multiplyScalar(1.9),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.chargeHalo = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 8, 36), this.chargeHaloMat);
+    this.chargeHalo.rotation.x = Math.PI / 2;
+    this.chargeHalo.position.y = 1.08;
+    this.bottleRig.add(this.chargeHalo);
   }
 
   _coupes() {
@@ -654,21 +721,53 @@ export class PartyScene {
   }
 
   spinFlourish(dir) {
+    this.turnDir = dir;
     this.susanTarget += dir * Math.PI * 2;
+    this.spinRingT = 1.0;
+    this.dirArrows.forEach((ar, k) => {
+      const a = (k / 4) * Math.PI * 2;
+      ar.rotation.y = a + (dir < 0 ? Math.PI : 0);
+    });
+    const center = new THREE.Vector3(BOTTLE_CENTER.x, 0.25, BOTTLE_CENTER.z);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      this.glowPool.spawn(center, new THREE.Vector3(Math.cos(a) * 1.4, 0.5 + Math.random() * 0.6, Math.sin(a) * 1.4), { ttl: 0.6, grav: -1.2, size0: 0.14, size1: 0.02, color: i % 2 ? '#e2b8ff' : '#ffe394', alpha: 1 });
+    }
   }
 
-  setPressure(ratio) {
+  setPressure(ratio, danger = false) {
     this.pressure = ratio;
+    this.inDangerZone = danger;
   }
 
-  twistClick(danger) {
+  setCharge(level) {
+    this.chargeLevel = level;
+  }
+
+  twistClick(danger, actorSeat = 0) {
     this.tabTarget += (Math.PI * 2) / 3;
-    this.corkGroup.position.y = Math.min(this.corkGroup.position.y + 0.007, this.corkBaseY + 0.09);
-    this.shake = Math.max(this.shake, danger ? 0.55 : 0.28);
+    this.corkAngleTarget += Math.PI * 0.65;
+    this.corkTargetY = Math.min(this.corkTargetY + (danger ? 0.022 : 0.015), this.corkBaseY + 0.165);
+    this.shake = Math.max(this.shake, danger ? 0.85 : 0.42);
+    this.bottleSquash = danger ? 1.0 : 0.65;
+    if (actorSeat > 0 && this.guests[actorSeat]) this.guests[actorSeat].twistPunch();
+    const top = this.corkWorld(tmpV2);
+    const sparkCount = danger ? 14 : 7;
+    for (let i = 0; i < sparkCount; i++) {
+      const a = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.4;
+      const sp = (danger ? 1.05 : 0.65) + Math.random() * 0.5;
+      this.glowPool.spawn(top, new THREE.Vector3(Math.cos(a) * sp, 0.55 + Math.random() * 0.85, Math.sin(a) * sp), {
+        ttl: danger ? 0.55 : 0.38,
+        grav: -2.2,
+        size0: danger ? 0.13 : 0.09,
+        size1: 0.015,
+        color: danger ? (i % 2 ? '#ff8b4a' : '#ffe896') : '#ffeaa8',
+        alpha: 1,
+      });
+    }
     if (danger) {
-      const top = this.corkWorld(tmpV2);
-      for (let i = 0; i < 5; i++) {
-        this.fxPool.spawn(top, new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, (Math.random() - 0.5) * 0.5), { ttl: 0.6, grav: -1.2, size0: 0.03, size1: 0.06, color: '#fff8ea', alpha: 0.9 });
+      for (let i = 0; i < 8; i++) {
+        this.fxPool.spawn(top, new THREE.Vector3((Math.random() - 0.5) * 0.75, 0.55 + Math.random() * 0.7, (Math.random() - 0.5) * 0.75), { ttl: 0.65, grav: -1.1, size0: 0.035, size1: 0.085, color: '#fff8ea', alpha: 0.92 });
       }
     }
   }
@@ -711,10 +810,17 @@ export class PartyScene {
     this.corkFlights = [];
     this.corkGroup.visible = true;
     this.corkGroup.position.y = this.corkBaseY;
+    this.corkTargetY = this.corkBaseY;
+    this.corkAngle = 0;
+    this.corkAngleTarget = 0;
+    this.corkGroup.rotation.y = 0;
     this.tabAngle = 0;
     this.tabTarget = 0;
     this.tab.rotation.z = 0;
     this.pressure = 0;
+    this.inDangerZone = false;
+    this.chargeLevel = 0;
+    this.bottleSquash = 0;
     this.bottleDrop = { t: 0 };
     this.bottleRig.position.y = 1.6;
   }
@@ -723,13 +829,48 @@ export class PartyScene {
     this.activeSeat = i;
   }
 
-  listenFx() {
-    this.listenT = 1.2;
+  listenFx(isPop = null) {
+    this.listenT = 1.25;
+    this.listenPop = isPop;
+    const col = isPop === true ? '#ff6a55' : (isPop === false ? '#7ef0b2' : '#9fe8ff');
+    this.listenRing.material.color.set(col).multiplyScalar(1.8);
   }
 
-  dareFx(seat) {
-    this.dareSeat = seat;
-    this.dareT = 1.4;
+  toastFx(seat) {
+    const row = this.coupes[seat] || [];
+    const alive = row.filter((c) => c.up);
+    if (!alive.length) return;
+    this.toastAnim = { seat, coupes: alive, t: 0 };
+    const p = alive[0].g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.42, 0));
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      this.glowPool.spawn(p, new THREE.Vector3(Math.cos(a) * 0.9, 0.5 + Math.random() * 0.7, Math.sin(a) * 0.9), { ttl: 0.65, grav: -1.6, size0: 0.13, size1: 0.02, color: '#ffe89c', alpha: 1 });
+    }
+  }
+
+  dareFx(toSeat, fromSeat = -1) {
+    this.dareSeat = toSeat;
+    this.dareT = 1.6;
+    const to = SEAT_POS[toSeat].clone().setY(0.55);
+    const from = fromSeat >= 0 ? SEAT_POS[fromSeat].clone().setY(0.55) : BOTTLE_CENTER.clone().setY(0.6);
+    this.dareBolt = { from, to, t: 0 };
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.glowPool.spawn(to, new THREE.Vector3(Math.cos(a) * 1.1, 0.6 + Math.random() * 0.9, Math.sin(a) * 1.1), { ttl: 0.55, grav: -2.2, size0: 0.14, size1: 0.02, color: i % 2 ? '#ff6a45' : '#ffd878', alpha: 1 });
+    }
+  }
+
+  rewardBurst(big = false) {
+    const top = this.corkWorld(new THREE.Vector3());
+    const n = big ? 28 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const sp = (big ? 1.5 : 1.0) + Math.random() * 0.7;
+      this.glowPool.spawn(top, new THREE.Vector3(Math.cos(a) * sp, 1.0 + Math.random() * 1.4, Math.sin(a) * sp), { ttl: 0.75, grav: -2.6, size0: 0.16, size1: 0.02, color: i % 2 ? '#ffe684' : '#8ff5be', alpha: 1 });
+    }
+    this.confetti.burst(top, big ? 75 : 30, big ? 2.8 : 1.9);
+    this._firework(big);
+    if (big) setTimeout(() => this._firework(true), 220);
   }
 
   setLives(seat, lives, animate) {
@@ -759,6 +900,11 @@ export class PartyScene {
   resetAll() {
     for (let s = 0; s < 4; s++) this.setLives(s, 2, false);
     for (let i = 1; i < 4; i++) this.guests[i].reset();
+    this.turnDir = 1;
+    this.dirArrows.forEach((ar, k) => { ar.rotation.y = (k / 4) * Math.PI * 2; });
+    this.spinRingT = 0;
+    this.toastAnim = null;
+    this.dareBolt = null;
     this.celebrateT = 0;
     this.fxPool.clear();
     this.resetBottle();
@@ -818,36 +964,103 @@ export class PartyScene {
       d.rotation.z = Math.sin(t * 0.9 + i) * 0.05;
     });
 
-    // Lazy susan turning to face the active guest
-    this.susanAngle += (this.susanTarget - this.susanAngle) * Math.min(1, dt * 5.5);
+    // Lazy susan turning to face the active guest + orbiting turn-direction arrows
+    this.susanAngle += (this.susanTarget - this.susanAngle) * Math.min(1, dt * 6.5);
     this.susan.rotation.y = this.susanAngle;
+    this.dirRing.rotation.y += dt * this.turnDir * (this.spinRingT > 0 ? 4.5 : 0.75);
+    if (this.spinRingT > 0) {
+      this.spinRingT = Math.max(0, this.spinRingT - dt * 1.4);
+      const k = 1 - this.spinRingT;
+      this.spinRing.scale.setScalar(0.8 + k * 2.1);
+      this.spinRing.material.opacity = Math.sin(k * Math.PI) * 0.9;
+      this.dirArrowMat.color.set('#e2b8ff').multiplyScalar(1.8);
+    } else {
+      this.spinRing.material.opacity = 0;
+      this.dirArrowMat.color.set('#ffd97a').multiplyScalar(1.35);
+    }
 
-    // Bottle drop-in
+    // Bottle drop-in + squash-and-stretch + visible cork wrenching
     if (this.bottleDrop) {
-      this.bottleDrop.t = Math.min(1, this.bottleDrop.t + dt / 0.6);
+      this.bottleDrop.t = Math.min(1, this.bottleDrop.t + dt / 0.55);
       this.bottleRig.position.y = 0.04 + (1 - easeOutBounce(this.bottleDrop.t)) * 1.6;
       if (this.bottleDrop.t >= 1) this.bottleDrop = null;
     }
 
-    // Shudder & recoil
+    this.bottleSquash = Math.max(0, this.bottleSquash - dt * 5.2);
+    const sq = Math.sin(this.bottleSquash * Math.PI) * 0.11;
+    const chSq = this.chargeLevel * 0.045;
+    this.bottleRig.scale.set(0.96 * (1 + sq + chSq), 0.96 * (1 - sq * 1.15 - chSq * 1.2), 0.96 * (1 + sq + chSq));
+
+    // Shudder, recoil & cork twist
     this.shake = Math.max(0, this.shake - dt * 2.4);
-    const tremble = this.shake * 0.02 + this.pressure * 0.004;
+    const tremble = this.shake * 0.024 + this.pressure * (this.inDangerZone ? 0.011 : 0.003) + this.chargeLevel * 0.012;
     this.bottleRig.position.x = (Math.random() - 0.5) * tremble;
     this.bottleRig.position.z = (Math.random() - 0.5) * tremble;
     this.recoil = Math.max(0, this.recoil - dt * 3);
-    this.bottleRig.rotation.x = -Math.sin(this.recoil * Math.PI) * 0.18;
-    this.bottleRig.rotation.z = (Math.random() - 0.5) * tremble * 2;
-    this.tabAngle += (this.tabTarget - this.tabAngle) * Math.min(1, dt * 14);
+    this.bottleRig.rotation.x = -Math.sin(this.recoil * Math.PI) * 0.2;
+    this.bottleRig.rotation.z = (Math.random() - 0.5) * tremble * 2.4;
+    this.tabAngle += (this.tabTarget - this.tabAngle) * Math.min(1, dt * 16);
     this.tab.rotation.z = this.tabAngle;
+    this.corkAngle += (this.corkAngleTarget - this.corkAngle) * Math.min(1, dt * 14);
+    this.corkGroup.rotation.y = this.corkAngle;
+    this.corkGroup.position.y += (this.corkTargetY - this.corkGroup.position.y) * Math.min(1, dt * 14);
 
-    // Listen ring
+    // Pressurized red-zone glow & hissing mist puffs around the cork!
+    if (this.inDangerZone && this.corkGroup.visible) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * (6 + this.pressure * 12));
+      this.pressureGlowMat.opacity = (0.35 + this.pressure * 0.55) * (0.65 + pulse * 0.45);
+      this.pressureGlow.scale.setScalar(0.95 + pulse * 0.28);
+      if (Math.random() < dt * (2.5 + this.pressure * 6)) {
+        const top = this.corkWorld(tmpV2);
+        this.fxPool.spawn(top, new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.4 + Math.random() * 0.45, (Math.random() - 0.5) * 0.45), { ttl: 0.45, grav: -0.4, size0: 0.025, size1: 0.075, color: '#fff4e0', alpha: 0.72 });
+      }
+    } else {
+      this.pressureGlowMat.opacity *= Math.max(0, 1 - dt * 8);
+    }
+
+    // Hold-charge golden halo while player presses twist
+    if (this.chargeLevel > 0.01 && this.corkGroup.visible) {
+      this.chargeHaloMat.opacity = 0.35 + this.chargeLevel * 0.65;
+      this.chargeHalo.scale.setScalar(0.75 + this.chargeLevel * 0.95);
+    } else {
+      this.chargeHaloMat.opacity *= Math.max(0, 1 - dt * 12);
+    }
+
+    // Listen sonar ring
     if (this.listenT > 0) {
       this.listenT -= dt;
-      const k = Math.max(0, this.listenT / 1.2);
-      this.listenRing.material.opacity = Math.sin(k * Math.PI) * 0.9;
-      this.listenRing.scale.setScalar(1 + (1 - k) * 0.8);
+      const k = Math.max(0, this.listenT / 1.25);
+      const wave = (1 - k) * 2 % 1;
+      this.listenRing.material.opacity = Math.sin(wave * Math.PI) * 0.95;
+      this.listenRing.scale.setScalar(0.85 + wave * 1.45);
     } else {
       this.listenRing.material.opacity = 0;
+    }
+
+    // Toast clink animation (levitates coupe glasses into midair!)
+    if (this.toastAnim) {
+      this.toastAnim.t += dt * 1.55;
+      const k = Math.min(1, this.toastAnim.t);
+      const lift = Math.sin(k * Math.PI);
+      this.toastAnim.coupes.forEach((c, idx) => {
+        if (!c.up) return;
+        c.g.position.y = lift * 0.34;
+        c.g.rotation.z = (idx === 0 ? -1 : 1) * lift * 0.24;
+      });
+      if (k >= 1) {
+        this.toastAnim.coupes.forEach((c) => { if (c.up) { c.g.position.y = 0; c.g.rotation.z = 0; } });
+        this.toastAnim = null;
+      }
+    }
+
+    // Dare fiery bolt streaking across the table
+    if (this.dareBolt) {
+      this.dareBolt.t += dt * 2.8;
+      const k = Math.min(1, this.dareBolt.t);
+      tmpV2.lerpVectors(this.dareBolt.from, this.dareBolt.to, k);
+      tmpV2.y += Math.sin(k * Math.PI) * 0.45;
+      this.glowPool.spawn(tmpV2, new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.2, (Math.random() - 0.5) * 0.3), { ttl: 0.3, grav: -0.6, size0: 0.16, size1: 0.02, color: '#ff7048', alpha: 1 });
+      if (k >= 1) this.dareBolt = null;
     }
 
     // Seat arcs
