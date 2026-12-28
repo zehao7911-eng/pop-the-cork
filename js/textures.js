@@ -459,9 +459,149 @@ function createBubbleTex() {
   return toTex(c);
 }
 
+// Big glossy toy-style eyes (vertical oval, gradient iris, twin catch-lights)
+function createEyeTex(dark, light, lashes = false) {
+  const W = 128;
+  const H = 168;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  const cx = 64;
+  const cy = lashes ? 96 : 86;
+  const rx = 44;
+  const ry = 58;
+  g.fillStyle = '#0d0706';
+  g.beginPath();
+  g.ellipse(cx, cy, rx + 4, ry + 4, 0, 0, Math.PI * 2);
+  g.fill();
+  const grad = g.createLinearGradient(0, cy - ry, 0, cy + ry);
+  grad.addColorStop(0, '#0b0605');
+  grad.addColorStop(0.42, dark);
+  grad.addColorStop(1, light);
+  g.fillStyle = grad;
+  g.beginPath();
+  g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(4, 2, 3, 0.92)';
+  g.beginPath();
+  g.ellipse(cx, cy - 6, rx * 0.52, ry * 0.56, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.ellipse(cx - 15, cy - 25, 15, 17, -0.3, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.arc(cx + 17, cy + 24, 7, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.8)';
+  g.beginPath();
+  g.arc(cx + 8, cy - 34, 4, 0, Math.PI * 2);
+  g.fill();
+  if (lashes) {
+    g.strokeStyle = '#0d0706';
+    g.lineCap = 'round';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.ellipse(cx, cy, rx + 3, ry + 3, 0, Math.PI * 1.08, Math.PI * 1.92);
+    g.stroke();
+    g.lineWidth = 7;
+    [[0.0, -1], [0.14, -0.6], [0.28, -0.2]].forEach(([a, k]) => {
+      const ang = Math.PI * 1.88 + a;
+      const x0 = cx + Math.cos(ang) * (rx + 3);
+      const y0 = cy + Math.sin(ang) * (ry + 3);
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + 16, y0 - 10 + k * 6);
+      g.stroke();
+    });
+  }
+  return toTex(c);
+}
+
+function createBlushTex() {
+  const c = makeCanvas(96, 64);
+  const g = c.getContext('2d');
+  const rad = g.createRadialGradient(48, 32, 2, 48, 32, 30);
+  rad.addColorStop(0, 'rgba(255, 105, 130, 0.9)');
+  rad.addColorStop(0.6, 'rgba(255, 120, 145, 0.45)');
+  rad.addColorStop(1, 'rgba(255, 140, 160, 0)');
+  g.fillStyle = rad;
+  g.save();
+  g.scale(1.5, 1);
+  g.beginPath();
+  g.arc(32, 32, 30, 0, Math.PI * 2);
+  g.restore();
+  g.fill();
+  return toTex(c);
+}
+
+function createMouthTex(kind) {
+  const c = makeCanvas(128, 80);
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = '#3b1712';
+  g.lineWidth = 7;
+  const tongue = (x, y, rx, ry) => {
+    g.fillStyle = '#ec7f86';
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  };
+  g.beginPath();
+  if (kind === 'cat') {
+    g.moveTo(28, 28);
+    g.quadraticCurveTo(46, 54, 64, 30);
+    g.quadraticCurveTo(82, 54, 100, 28);
+    g.stroke();
+  } else if (kind === 'smile') {
+    g.moveTo(30, 26);
+    g.quadraticCurveTo(64, 64, 98, 26);
+    g.stroke();
+  } else if (kind === 'grin') {
+    g.moveTo(26, 20);
+    g.quadraticCurveTo(64, 96, 102, 20);
+    g.closePath();
+    g.fillStyle = '#4a1418';
+    g.fill();
+    g.save();
+    g.clip();
+    tongue(64, 58, 20, 12);
+    g.restore();
+    g.lineWidth = 5;
+    g.stroke();
+  } else if (kind === 'open') {
+    g.ellipse(64, 40, 16, 22, 0, 0, Math.PI * 2);
+    g.fillStyle = '#4a1418';
+    g.fill();
+    g.save();
+    g.clip();
+    tongue(64, 58, 12, 9);
+    g.restore();
+    g.lineWidth = 5;
+    g.stroke();
+  } else if (kind === 'wavy') {
+    g.moveTo(28, 42);
+    g.lineTo(44, 32);
+    g.lineTo(64, 44);
+    g.lineTo(84, 32);
+    g.lineTo(100, 42);
+    g.stroke();
+  } else {
+    g.moveTo(44, 40);
+    g.lineTo(84, 40);
+    g.stroke();
+  }
+  return toTex(c);
+}
+
 export function createPartyTextures(renderer) {
   const wallCanvas = createWallTex();
   return {
+    eyeFox: createEyeTex('#1f6b3e', '#8fe08a', true),
+    eyeBear: createEyeTex('#3a2210', '#a8703a', false),
+    eyePeng: createEyeTex('#16223e', '#5f86c8', false),
+    blush: createBlushTex(),
+    mouths: Object.fromEntries(['cat', 'smile', 'grin', 'open', 'wavy', 'flat'].map((k) => [k, createMouthTex(k)])),
     env: createEnvMap(renderer),
     tableTop: createTableTopTex(),
     susan: createSusanTex(),
