@@ -923,6 +923,13 @@ function handleResize() {
   camera.setViewOffset(stageW, visH, 0, 0, stageW, stageH);
   camera.updateProjectionMatrix();
   basePos.copy(camTarget).addScaledVector(camDir, dist);
+  const inspect = { fox: 1, bear: 2, penguin: 3 }[new URLSearchParams(location.search).get('inspect')];
+  if (inspect) {
+    party.root.updateMatrixWorld(true);
+    const hp = party.guestHeadWorld(inspect, new THREE.Vector3());
+    camTarget.copy(hp).add(new THREE.Vector3(0, -0.15, 0));
+    basePos.copy(hp).add(new THREE.Vector3(0, 0.35, 1.7));
+  }
   camera.position.copy(basePos);
   camera.lookAt(camTarget);
 
