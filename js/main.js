@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createPartyTextures } from './textures.js';
-import { PartyScene } from './scene.js';
-import { PartyAudio } from './audio.js';
-import { PartyPostFX } from './postfx.js';
+import { createPartyTextures } from './textures.js?v=2';
+import { PartyScene } from './scene.js?v=2';
+import { PartyAudio } from './audio.js?v=2';
+import { PartyPostFX } from './postfx.js?v=2';
 
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 520;
 const MAX_DPR = IS_MOBILE ? 1.5 : 1.75;
