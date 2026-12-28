@@ -14,7 +14,7 @@ export class PartyPostFX {
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
     this.brightMat = new THREE.ShaderMaterial({
-      uniforms: { tScene: { value: null }, uThresh: { value: 0.9 } },
+      uniforms: { tScene: { value: null }, uThresh: { value: 1.0 } },
       vertexShader: vs,
       fragmentShader: `
         uniform sampler2D tScene;
@@ -107,14 +107,17 @@ export class PartyPostFX {
       r.setRenderTarget(this.bloomA);
       r.render(this.postScene, this.orthoCam);
       this.quad.material = this.blurMat;
-      this.blurMat.uniforms.tInput.value = this.bloomA.texture;
-      this.blurMat.uniforms.uDir.value.set(1.4 / this.bloomA.width, 0);
-      r.setRenderTarget(this.bloomB);
-      r.render(this.postScene, this.orthoCam);
-      this.blurMat.uniforms.tInput.value = this.bloomB.texture;
-      this.blurMat.uniforms.uDir.value.set(0, 1.4 / this.bloomA.height);
-      r.setRenderTarget(this.bloomA);
-      r.render(this.postScene, this.orthoCam);
+      for (let pass = 0; pass < 2; pass++) {
+        const k = pass === 0 ? 1.0 : 2.2;
+        this.blurMat.uniforms.tInput.value = this.bloomA.texture;
+        this.blurMat.uniforms.uDir.value.set(k / this.bloomA.width, 0);
+        r.setRenderTarget(this.bloomB);
+        r.render(this.postScene, this.orthoCam);
+        this.blurMat.uniforms.tInput.value = this.bloomB.texture;
+        this.blurMat.uniforms.uDir.value.set(0, k / this.bloomA.height);
+        r.setRenderTarget(this.bloomA);
+        r.render(this.postScene, this.orthoCam);
+      }
     }
     this.quad.material = this.compMat;
     const u = this.compMat.uniforms;
