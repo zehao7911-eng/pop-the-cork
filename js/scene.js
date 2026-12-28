@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-import { Guest, SEAT_POS } from './guests.js?v=2';
+import { Guest, SEAT_POS } from './guests.js?v=3';
 
 export { SEAT_POS };
 export const SEAT_ANGLE = SEAT_POS.map((p) => Math.atan2(p.x, p.z));
-const BOTTLE_CENTER = new THREE.Vector3(0, 0, 0.16);
+const BOTTLE_CENTER = new THREE.Vector3(0, 0, 0.04);
 
 const v2 = (x, y) => new THREE.Vector2(x, y);
 const tmpV = new THREE.Vector3();
@@ -50,41 +50,59 @@ function createSkyMat() {
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
         vec2 uv = vUv;
-        vec3 top = vec3(0.015, 0.02, 0.06);
-        vec3 bot = vec3(0.09, 0.06, 0.14);
-        vec3 col = mix(bot, top, smoothstep(0.05, 0.95, uv.y));
-        col += vec3(0.34, 0.17, 0.06) * exp(-uv.y * 7.0) * 0.55;
+        // Luxury New Year's Eve midnight-sapphire to royal-plum to warm golden skyline glow
+        vec3 top = vec3(0.015, 0.025, 0.075);
+        vec3 mid = vec3(0.085, 0.055, 0.175);
+        vec3 bot = vec3(0.24, 0.12, 0.14);
+        vec3 col = mix(bot, mid, smoothstep(0.04, 0.42, uv.y));
+        col = mix(col, top, smoothstep(0.38, 0.94, uv.y));
+        col += vec3(0.55, 0.28, 0.10) * exp(-max(0.0, uv.y - 0.06) * 8.0) * 0.48;
 
-        vec2 g = uv * vec2(70.0, 40.0);
+        // Crisp twinkling New Year night stars
+        vec2 g = uv * vec2(66.0, 38.0);
         vec2 id = floor(g);
         vec2 f = fract(g) - 0.5;
         float h = hash(id);
-        if (h > 0.935 && uv.y > 0.42) {
-          vec2 off = (vec2(hash(id + 1.7), hash(id + 3.3)) - 0.5) * 0.6;
+        if (h > 0.92 && uv.y > 0.36) {
+          vec2 off = (vec2(hash(id + 1.7), hash(id + 3.3)) - 0.5) * 0.55;
           float d = length(f - off);
-          col += vec3(1.0, 0.95, 0.85) * smoothstep(0.14, 0.0, d) * (0.55 + 0.45 * sin(uTime * 2.3 + h * 60.0));
+          col += vec3(1.0, 0.96, 0.85) * smoothstep(0.15, 0.01, d) * (0.55 + 0.45 * sin(uTime * 2.6 + h * 60.0));
         }
 
-        // Far skyline
-        float x2 = uv.x * 30.0 + 3.0;
+        // Far layered skyline
+        float x2 = uv.x * 26.0 + 3.4;
         float b2 = floor(x2);
-        float h2 = 0.20 + hash(vec2(b2, 7.0)) * 0.16;
-        float in2 = step(uv.y, h2);
-        col = mix(col, vec3(0.055, 0.045, 0.09), in2 * 0.92);
-        vec2 w2 = vec2(fract(x2) * 3.0, uv.y * 110.0);
-        float lit2 = step(0.80, hash(vec2(b2 * 3.0 + floor(w2.x), floor(w2.y)))) * in2 * step(0.35, fract(w2.x)) * step(0.4, fract(w2.y));
-        col += vec3(1.0, 0.7, 0.36) * lit2 * 0.28;
+        float fx2 = fract(x2);
+        float h2 = 0.20 + hash(vec2(b2, 7.0)) * 0.18;
+        float stepTop2 = step(abs(fx2 - 0.5), 0.26) * 0.035;
+        float in2 = step(uv.y, h2 + stepTop2);
+        col = mix(col, vec3(0.045, 0.038, 0.085), in2 * 0.92);
+        vec2 w2 = vec2(fx2 * 4.0, uv.y * 120.0);
+        float lit2 = step(0.76, hash(vec2(b2 * 4.0 + floor(w2.x), floor(w2.y)))) * step(uv.y, h2 - 0.01) * step(0.32, fract(w2.x)) * step(0.42, fract(w2.y));
+        col += vec3(1.0, 0.74, 0.38) * lit2 * 0.38;
 
-        // Near skyline with a deco spire
-        float x1 = uv.x * 18.0;
+        // Foreground Gatsby stepped Art-Deco skyscrapers + glowing golden spire beacons!
+        float x1 = uv.x * 16.0;
         float b1 = floor(x1);
-        float h1 = 0.10 + hash(vec2(b1, 1.0)) * 0.17;
-        float spire = step(abs(fract(x1) - 0.5), 0.06) * step(0.86, hash(vec2(b1, 5.0))) * 0.10;
-        float in1 = step(uv.y, h1 + spire);
-        col = mix(col, vec3(0.02, 0.016, 0.03), in1);
-        vec2 w1 = vec2(fract(x1) * 4.0, uv.y * 80.0);
-        float lit1 = step(0.74, hash(vec2(b1 * 4.0 + floor(w1.x), floor(w1.y)))) * step(uv.y, h1) * step(0.3, fract(w1.x)) * step(0.35, fract(w1.y));
-        col += vec3(1.0, 0.74, 0.38) * lit1 * 0.5;
+        float fx1 = fract(x1);
+        float h1 = 0.11 + hash(vec2(b1, 1.0)) * 0.18;
+        float tier = step(abs(fx1 - 0.5), 0.28) * 0.045;
+        float spireH = step(0.72, hash(vec2(b1, 5.0))) * 0.11;
+        float spire = step(abs(fx1 - 0.5), 0.045) * spireH;
+        float in1 = step(uv.y, h1 + tier + spire);
+        col = mix(col, vec3(0.018, 0.014, 0.032), in1);
+        // Glowing warm gold pinnacle beacon on deco spires
+        if (spireH > 0.05) {
+          float bDist = length(vec2((fx1 - 0.5) * 1.4, (uv.y - (h1 + tier + spireH)) * 12.0));
+          col += vec3(1.0, 0.84, 0.44) * exp(-bDist * 6.5) * 0.85;
+        }
+        vec2 w1 = vec2(fx1 * 5.0, uv.y * 92.0);
+        float lit1 = step(0.72, hash(vec2(b1 * 5.0 + floor(w1.x), floor(w1.y)))) * step(uv.y, h1 - 0.01) * step(0.28, fract(w1.x)) * step(0.38, fract(w1.y));
+        vec3 winCol = mix(vec3(1.0, 0.78, 0.42), vec3(0.95, 0.90, 0.78), hash(vec2(b1, floor(w1.y))));
+        col += winCol * lit1 * 0.62;
+
+        // Soft warm city-lights horizon bokeh haze
+        col += vec3(0.32, 0.18, 0.08) * smoothstep(0.22, 0.0, uv.y) * 0.35;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -344,9 +362,12 @@ export class PartyScene {
       balloonGold: new THREE.MeshPhysicalMaterial({ color: '#e9c15f', metalness: 1, roughness: 0.16, clearcoat: 1, envMapIntensity: 1.5 }),
       balloonBlack: new THREE.MeshPhysicalMaterial({ color: '#141219', metalness: 0.4, roughness: 0.15, clearcoat: 1, envMapIntensity: 1.3 }),
       balloonPearl: new THREE.MeshPhysicalMaterial({ color: '#f3dfc0', metalness: 0.6, roughness: 0.2, clearcoat: 1, envMapIntensity: 1.3 }),
-      curtain: new THREE.MeshStandardMaterial({ color: '#141a34', roughness: 0.88, envMapIntensity: 0.4 }),
+      curtain: new THREE.MeshPhysicalMaterial({ color: '#141a38', roughness: 0.85, sheen: 0.8, sheenColor: '#3a4c8c', envMapIntensity: 0.4 }),
       bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd98a').multiplyScalar(2.2) }),
-      floor: new THREE.MeshStandardMaterial({ color: '#0a0709', roughness: 0.85, metalness: 0.0, envMapIntensity: 0.2 }),
+      sconceGlass: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe2a8').multiplyScalar(1.55) }),
+      frameBrass: new THREE.MeshStandardMaterial({ color: '#cfa54a', metalness: 0.78, roughness: 0.44, envMapIntensity: 0.68 }),
+      sillWood: new THREE.MeshStandardMaterial({ color: '#13101a', roughness: 0.58, metalness: 0.08, envMapIntensity: 0.22 }),
+      floor: new THREE.MeshStandardMaterial({ map: t.floor, roughness: 0.56, metalness: 0.08, envMapIntensity: 0.34 }),
     };
   }
 
@@ -363,7 +384,7 @@ export class PartyScene {
     this.scene.add(this.key);
     this.scene.add(this.key.target);
 
-    this.rim = new THREE.DirectionalLight('#7f9cff', 0.9);
+    this.rim = new THREE.DirectionalLight('#7a94df', 0.46);
     this.rim.position.set(-1.5, 3.2, -5.5);
     this.scene.add(this.rim);
 
@@ -409,14 +430,18 @@ export class PartyScene {
     sky.position.set(0, 2.0, -5.3);
     this.root.add(sky);
 
-    // Gilded deco window frame & mullions
+    // Satin antique-brass deco window frame & mullions (refined gleam, ZERO hot bloom!)
     const bar = (x, y, w, h, d = 0.1) => {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m.gold);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m.frameBrass);
       b.position.set(x, y, wallZ + 0.03);
       this.root.add(b);
     };
     bar(0, WT, WX * 2 + 0.16, 0.12);
-    bar(0, WB, WX * 2 + 0.3, 0.16, 0.2);
+    // Matte obsidian-lacquer window sill with slim gold lip (ZERO blown-out white glare bar!)
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(WX * 2 + 0.34, 0.16, 0.22), m.sillWood);
+    sill.position.set(0, WB, wallZ + 0.04);
+    this.root.add(sill);
+    bar(0, WB + 0.075, WX * 2 + 0.34, 0.025, 0.23);
     bar(-WX, (WB + WT) / 2, 0.12, WT - WB);
     bar(WX, (WB + WT) / 2, 0.12, WT - WB);
     [-1.05, 0, 1.05].forEach((x) => bar(x, (WB + WT) / 2, 0.045, WT - WB, 0.05));
@@ -431,6 +456,59 @@ export class PartyScene {
       ray.rotation.z = a - Math.PI / 2;
       this.root.add(ray);
     }
+
+    // Art-Deco Fluted Frosted-Glass & Brass Wall Sconces flanking both sides of the lounge!
+    [-1, 1].forEach((s) => {
+      const sg = new THREE.Group();
+      sg.position.set(s * 2.72, 1.65, wallZ + 0.22);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.04), m.gold);
+      sg.add(back);
+      [-0.045, 0, 0.045].forEach((ox, idx) => {
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.44 - Math.abs(idx - 1) * 0.08, 10), m.sconceGlass);
+        cyl.position.set(ox, 0.04, 0.05);
+        sg.add(cyl);
+      });
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.t.softCircle, color: '#ffca72', transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.scale.set(0.9, 1.1, 1);
+      halo.position.z = 0.08;
+      sg.add(halo);
+      this.root.add(sg);
+    });
+
+    // Brass Champagne Ice Bucket on Side Stand in rear-right penthouse corner
+    const bucket = new THREE.Group();
+    bucket.position.set(2.05, -0.35, -2.25);
+    bucket.add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 0.28, 20), m.gold));
+    bucket.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.14, 0.72, 14), m.gold).translateY(-0.50));
+    const ice = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), new THREE.MeshPhysicalMaterial({ color: '#ddf4ff', roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.78 }));
+    ice.scale.set(1, 0.45, 1);
+    ice.position.y = 0.12;
+    bucket.add(ice);
+    this.root.add(bucket);
+
+    // Floating Golden Champagne Stardust Motes drifting through the chandelier light!
+    const moteCount = 56;
+    const motePos = new Float32Array(moteCount * 3);
+    this.moteData = [];
+    for (let i = 0; i < moteCount; i++) {
+      const mx = (Math.random() - 0.5) * 4.8;
+      const my = 0.15 + Math.random() * 2.9;
+      const mz = -3.0 + Math.random() * 4.2;
+      motePos[i * 3] = mx; motePos[i * 3 + 1] = my; motePos[i * 3 + 2] = mz;
+      this.moteData.push({ x: mx, y: my, z: mz, ph: Math.random() * 6.28, spd: 0.12 + Math.random() * 0.18 });
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    this.dustMotes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+      map: this.t.softCircle,
+      color: '#ffe6a6',
+      size: 0.065,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }));
+    this.root.add(this.dustMotes);
 
     // Midnight velvet drapes
     [-1, 1].forEach((s) => {
@@ -531,58 +609,78 @@ export class PartyScene {
 
   _table() {
     const m = this.m;
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.08, 64), [m.lacquerPlain, m.lacquer, m.lacquerPlain]);
+    // Sleek r=1.18 Obsidian-Marble & Gold Art-Deco Table (100% clear of all 3 seated guests!)
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.08, 64), [m.lacquerPlain, m.lacquer, m.lacquerPlain]);
     top.position.y = -0.04;
     top.receiveShadow = true;
     this.root.add(top);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.035, 10, 72), m.gold);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.032, 12, 72), m.gold);
     rim.rotation.x = Math.PI / 2;
     this.root.add(rim);
-    const apron = new THREE.Mesh(new THREE.CylinderGeometry(1.31, 1.31, 0.035, 64, 1, true), m.gold);
-    apron.position.y = -0.075;
+    const apron = new THREE.Mesh(new THREE.CylinderGeometry(1.19, 1.19, 0.034, 64, 1, true), m.gold);
+    apron.position.y = -0.074;
     this.root.add(apron);
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.42, 1.1, 24), m.lacquerPlain);
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.44, 1.1, 24), m.lacquerPlain);
     pedestal.position.y = -0.65;
     this.root.add(pedestal);
+    const pedRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 8, 32), m.gold);
+    pedRing.rotation.x = Math.PI / 2;
+    pedRing.position.y = -0.95;
+    this.root.add(pedRing);
 
-    // Lazy susan
+    // Scattered gleaming gold New Year confetti stars resting flat on the marble table
+    const starGeo = new THREE.OctahedronGeometry(0.022, 0);
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.399 + 0.5;
+      const r = 0.58 + (i % 4) * 0.14;
+      const st = new THREE.Mesh(starGeo, m.goldGlow);
+      st.scale.set(1, 0.2, 1);
+      st.position.set(Math.cos(a) * r, 0.005, Math.sin(a) * r);
+      this.root.add(st);
+    }
+
+    // Compact r=0.42 Engraved Brass Lazy Susan (zero clipping with coupes even when tipped!)
     this.susan = new THREE.Group();
     this.susan.position.copy(BOTTLE_CENTER);
     this.root.add(this.susan);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.52, 0.04, 48), [m.gold, m.susan, m.gold]);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.04, 48), [m.gold, m.susan, m.gold]);
     disc.position.y = 0.02;
     disc.receiveShadow = true;
     this.susan.add(disc);
+    const susanLip = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.016, 8, 48), m.gold);
+    susanLip.rotation.x = Math.PI / 2;
+    susanLip.position.y = 0.042;
+    this.susan.add(susanLip);
 
-    // Seat glow arcs
+    // Sleek outer-rim seat glow arcs cleanly outside the glasses (ZERO white blowout!)
     this.seatArcs = SEAT_ANGLE.map((a, i) => {
-      const half = 0.36;
-      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd877').multiplyScalar(1.4), transparent: true, opacity: 0.15, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-      const r0 = i === 0 ? 1.0 : 0.98;
-      const ring = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + 0.1, 40, 1, a - Math.PI / 2 - half, half * 2), mat);
+      const half = 0.32;
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#f4c658'), transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const r0 = 1.07;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + 0.055, 40, 1, a - Math.PI / 2 - half, half * 2), mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.004;
       this.root.add(ring);
       return ring;
     });
 
-    // Orbiting directional turn-order chevrons around the lazy susan (shows CW / CCW turn flow!)
+    // Orbiting directional turn-order chevrons hugging the lazy susan rim (r=0.49, 100% clear of coupes!)
     this.dirRing = new THREE.Group();
-    this.dirRing.position.set(BOTTLE_CENTER.x, 0.015, BOTTLE_CENTER.z);
+    this.dirRing.position.set(BOTTLE_CENTER.x, 0.016, BOTTLE_CENTER.z);
     this.dirArrowMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#ffd97a').multiplyScalar(1.35),
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.56,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const arrowGeo = new THREE.ConeGeometry(0.045, 0.12, 3);
+    const arrowGeo = new THREE.ConeGeometry(0.036, 0.095, 3);
     arrowGeo.rotateZ(-Math.PI / 2);
     this.dirArrows = [];
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
       const ar = new THREE.Mesh(arrowGeo, this.dirArrowMat);
-      ar.position.set(Math.sin(a) * 0.58, 0, Math.cos(a) * 0.58);
+      ar.position.set(Math.sin(a) * 0.49, 0, Math.cos(a) * 0.49);
       ar.rotation.y = a;
       this.dirRing.add(ar);
       this.dirArrows.push(ar);
@@ -591,7 +689,7 @@ export class PartyScene {
 
     // Expanding violet-gold vortex ring for SPIN prop!
     this.spinRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.42, 0.54, 48),
+      new THREE.RingGeometry(0.38, 0.48, 48),
       new THREE.MeshBasicMaterial({ color: new THREE.Color('#d89eff').multiplyScalar(1.7), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
     this.spinRing.rotation.x = -Math.PI / 2;
@@ -615,6 +713,12 @@ export class PartyScene {
     const label = new THREE.Mesh(new THREE.CylinderGeometry(0.309, 0.309, 0.3, 48, 1, true, -1.25, 2.5), m.label);
     label.position.y = 0.29;
     this.bottleRig.add(label);
+    // Embossed 3D gold-foil crest medallion on the bottle shoulder
+    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), m.goldGlow);
+    crest.scale.set(1, 1.3, 0.35);
+    crest.position.set(0, 0.58, 0.29);
+    crest.rotation.x = -0.35;
+    this.bottleRig.add(crest);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.116, 0.13, 0.06, 32, 1, true), m.neckLabel);
     neck.position.y = 0.855;
     this.bottleRig.add(neck);
@@ -684,26 +788,31 @@ export class PartyScene {
 
   _coupes() {
     const m = this.m;
-    const glassGeo = new THREE.LatheGeometry([v2(0, 0), v2(0.07, 0), v2(0.074, 0.008), v2(0.014, 0.02), v2(0.011, 0.12), v2(0.02, 0.135), v2(0.09, 0.15), v2(0.116, 0.175), v2(0.12, 0.182)], 24);
-    const liquidGeo = new THREE.LatheGeometry([v2(0, 0.142), v2(0.08, 0.152), v2(0.105, 0.172), v2(0, 0.172)], 20);
+    const glassGeo = new THREE.LatheGeometry([v2(0, 0), v2(0.068, 0), v2(0.072, 0.008), v2(0.013, 0.02), v2(0.011, 0.12), v2(0.02, 0.135), v2(0.088, 0.15), v2(0.112, 0.175), v2(0.116, 0.182)], 24);
+    const liquidGeo = new THREE.LatheGeometry([v2(0, 0.142), v2(0.078, 0.152), v2(0.102, 0.172), v2(0, 0.172)], 20);
+    const goldRimGeo = new THREE.TorusGeometry(0.114, 0.005, 6, 24);
+    goldRimGeo.rotateX(Math.PI / 2);
     this.coupes = SEAT_POS.map((p, seat) => {
       const dir = new THREE.Vector3(p.x, 0, p.z).normalize();
       const perp = new THREE.Vector3(-dir.z, 0, dir.x);
-      const base = dir.clone().multiplyScalar(seat === 0 ? 0.98 : 0.68);
+      // Placed cleanly at r=0.84..0.88: 0.35 units outside turntable & 0.32 inside table rim (ZERO clipping!)
+      const base = dir.clone().multiplyScalar(seat === 0 ? 0.88 : 0.84);
       return [-1, 1].map((s) => {
         const g = new THREE.Group();
-        g.position.copy(base).addScaledVector(perp, s * (seat === 0 ? 0.16 : 0.13));
+        g.position.copy(base).addScaledVector(perp, s * (seat === 0 ? 0.15 : 0.135));
         const glass = new THREE.Mesh(glassGeo, m.coupeGlass);
         glass.renderOrder = 5;
+        const rim = new THREE.Mesh(goldRimGeo, m.gold);
+        rim.position.y = 0.181;
         const liquid = new THREE.Mesh(liquidGeo, m.champagne);
-        g.add(liquid, glass);
-        const spill = new THREE.Mesh(new THREE.CircleGeometry(0.14, 20), new THREE.MeshPhysicalMaterial({ color: '#e7bd56', roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1, depthWrite: false }));
+        g.add(liquid, glass, rim);
+        const spill = new THREE.Mesh(new THREE.CircleGeometry(0.12, 20), new THREE.MeshPhysicalMaterial({ color: '#e7bd56', roughness: 0.05, transparent: true, opacity: 0.52, clearcoat: 1, depthWrite: false }));
         spill.rotation.x = -Math.PI / 2;
         spill.position.y = 0.003;
         spill.visible = false;
         this.root.add(spill);
-        spill.position.x = g.position.x + dir.x * 0.05;
-        spill.position.z = g.position.z + dir.z * 0.05;
+        spill.position.x = g.position.x + dir.x * 0.04;
+        spill.position.z = g.position.z + dir.z * 0.04;
         this.root.add(g);
         return { g, liquid, spill, up: true, t: 1, fall: new THREE.Vector3(-dir.z * s, 0, dir.x * s) };
       });
@@ -963,6 +1072,18 @@ export class PartyScene {
       d.position.y = Math.sin(t * 1.2 + i * 0.9) * 0.035;
       d.rotation.z = Math.sin(t * 0.9 + i) * 0.05;
     });
+    if (this.dustMotes) {
+      const arr = this.dustMotes.geometry.attributes.position.array;
+      for (let i = 0; i < this.moteData.length; i++) {
+        const m2 = this.moteData[i];
+        m2.y += dt * m2.spd;
+        if (m2.y > 3.1) m2.y = 0.15;
+        arr[i * 3] = m2.x + Math.sin(t * 0.7 + m2.ph) * 0.14;
+        arr[i * 3 + 1] = m2.y;
+        arr[i * 3 + 2] = m2.z + Math.cos(t * 0.6 + m2.ph) * 0.1;
+      }
+      this.dustMotes.geometry.attributes.position.needsUpdate = true;
+    }
 
     // Lazy susan turning to face the active guest + orbiting turn-direction arrows
     this.susanAngle += (this.susanTarget - this.susanAngle) * Math.min(1, dt * 6.5);
@@ -1067,10 +1188,10 @@ export class PartyScene {
     this.dareT = Math.max(0, this.dareT - dt);
     this.seatArcs.forEach((arc, i) => {
       const active = i === this.activeSeat;
-      const target = active ? 0.75 + Math.sin(t * 5) * 0.2 : 0.1;
+      const target = active ? 0.56 + Math.sin(t * 5) * 0.14 : 0.08;
       arc.material.opacity += (target - arc.material.opacity) * Math.min(1, dt * 8);
-      if (i === this.dareSeat && this.dareT > 0) arc.material.color.setRGB(2.0, 0.5, 0.35);
-      else arc.material.color.setRGB(1.4, 1.2, 0.65);
+      if (i === this.dareSeat && this.dareT > 0) arc.material.color.setRGB(1.45, 0.38, 0.25);
+      else arc.material.color.setRGB(0.96, 0.78, 0.34);
     });
 
     for (let i = 1; i < 4; i++) this.guests[i].update(dt, t, lookTarget);
