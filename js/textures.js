@@ -60,11 +60,11 @@ function createEnvMap(renderer) {
     m.lookAt(0, 0, 0);
     envScene.add(m);
   };
-  addPanel(4.5, 3.0, '#ffd69a', 2.1, [4.5, 6.0, 6.5]);
-  addPanel(3.5, 3.5, '#ffad55', 1.3, [-7.0, 3.0, 4.0]);
-  addPanel(6.0, 3.0, '#4c66b8', 0.7, [0, 3.0, -8.5]);
-  addPanel(1.2, 1.2, '#fff4de', 4.0, [1.6, 5.5, 4.2]);
-  addPanel(1.0, 1.0, '#fff0d0', 3.0, [-2.4, 4.8, 5.0]);
+  addPanel(4.8, 3.2, '#ffd89e', 2.2, [4.6, 6.0, 6.2]);
+  addPanel(3.6, 4.2, '#ffae58', 1.45, [-6.8, 3.4, 4.4]);
+  addPanel(6.2, 3.2, '#5c78cf', 0.8, [0, 3.2, -8.5]);
+  addPanel(0.9, 4.5, '#fff6e4', 3.4, [2.2, 4.2, 4.5]);
+  addPanel(0.8, 4.0, '#ffeed2', 2.6, [-2.6, 4.0, 4.8]);
 
   const rt = pmrem.fromScene(envScene, 0.02);
   pmrem.dispose();
@@ -76,59 +76,122 @@ function createTableTopTex() {
   const c = makeCanvas(S, S);
   const g = c.getContext('2d');
   const cx = S / 2;
-  const rad = g.createRadialGradient(cx, cx, 30, cx, cx, cx);
-  rad.addColorStop(0, '#1c1824');
-  rad.addColorStop(0.65, '#0c0a12');
-  rad.addColorStop(1, '#060508');
+
+  // Deep veined obsidian-emerald luxury Art-Deco marble
+  const rad = g.createRadialGradient(cx, cx, 40, cx, cx, cx);
+  rad.addColorStop(0, '#1e202c');
+  rad.addColorStop(0.42, '#131622');
+  rad.addColorStop(0.78, '#0c0d16');
+  rad.addColorStop(1, '#07060b');
   g.fillStyle = rad;
   g.fillRect(0, 0, S, S);
 
-  // Art-Deco sunburst rays fanning out from the lazy susan
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * Math.PI * 2;
-    g.strokeStyle = i % 2 === 0 ? 'rgba(232, 192, 108, 0.20)' : 'rgba(232, 192, 108, 0.08)';
-    g.lineWidth = i % 2 === 0 ? 2 : 1;
+  // Delicate diagonal gold-and-ivory marble veins
+  for (let v = 0; v < 22; v++) {
+    g.strokeStyle = v % 3 === 0 ? 'rgba(232, 195, 114, 0.075)' : 'rgba(180, 196, 224, 0.045)';
+    g.lineWidth = 1 + rand(v + 31) * 2.5;
     g.beginPath();
-    g.moveTo(cx + Math.cos(a) * 230, cx + Math.sin(a) * 230);
-    g.lineTo(cx + Math.cos(a) * 440, cx + Math.sin(a) * 440);
+    let vx = rand(v * 7) * S;
+    let vy = rand(v * 13) * S;
+    g.moveTo(vx, vy);
+    for (let s = 0; s < 10; s++) {
+      vx += (rand(v * 19 + s) - 0.35) * 140;
+      vy += (rand(v * 23 + s) - 0.35) * 140;
+      g.lineTo(vx, vy);
+    }
+    g.stroke();
+  }
+
+  // Gatsby gold-leaf sunburst rays radiating smoothly from turntable ring
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const major = i % 4 === 0;
+    g.strokeStyle = major ? 'rgba(246, 206, 118, 0.34)' : 'rgba(232, 192, 108, 0.13)';
+    g.lineWidth = major ? 2.5 : 1.2;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a) * 206, cx + Math.sin(a) * 206);
+    g.lineTo(cx + Math.cos(a) * (major ? 442 : 426), cx + Math.sin(a) * (major ? 442 : 426));
     g.stroke();
   }
 
   const ring = (r, w, a) => {
-    g.strokeStyle = `rgba(240, 200, 112, ${a})`;
+    g.strokeStyle = `rgba(246, 208, 120, ${a})`;
     g.lineWidth = w;
     g.beginPath();
     g.arc(cx, cx, r, 0, Math.PI * 2);
     g.stroke();
   };
-  ring(214, 3, 0.75);
-  ring(224, 1.5, 0.45);
-  ring(446, 2, 0.6);
-  ring(458, 1, 0.4);
-  ring(500, 5, 0.85);
+  ring(194, 4, 0.85);
+  ring(208, 1.8, 0.55);
+  ring(316, 1.5, 0.32);
+  ring(444, 3, 0.72);
+  ring(458, 1.5, 0.45);
+  ring(498, 6, 0.9);
 
-  // Stepped chevron band near the rim
-  for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * Math.PI * 2;
+  // Clockwise gilded Roman New Year clock markers (XII top, III right, VI bottom, IX left) inside coupe ring!
+  g.fillStyle = 'rgba(250, 218, 134, 0.72)';
+  g.font = '700 24px Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  [['XII', Math.PI], ['III', -Math.PI / 2], ['VI', 0], ['IX', Math.PI / 2]].forEach(([txt, ang]) => {
     g.save();
-    g.translate(cx + Math.cos(a) * 478, cx + Math.sin(a) * 478);
+    g.translate(cx + Math.cos(ang) * 264, cx + Math.sin(ang) * 264);
+    g.rotate(ang + Math.PI / 2);
+    g.fillText(txt, 0, 0);
+    g.restore();
+  });
+
+  // Art-Deco scalloped fan border near outer gold rim
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    g.save();
+    g.translate(cx + Math.cos(a) * 476, cx + Math.sin(a) * 476);
     g.rotate(a + Math.PI / 2);
-    g.strokeStyle = 'rgba(240, 200, 112, 0.55)';
-    g.lineWidth = 2;
+    g.strokeStyle = 'rgba(246, 208, 120, 0.65)';
+    g.lineWidth = 2.2;
     g.beginPath();
-    g.moveTo(-9, 6);
-    g.lineTo(0, -6);
-    g.lineTo(9, 6);
+    g.arc(0, 8, 16, Math.PI * 1.15, Math.PI * 1.85);
     g.stroke();
+    g.fillStyle = 'rgba(255, 232, 160, 0.65)';
+    g.beginPath();
+    g.arc(0, -1, 2.8, 0, Math.PI * 2);
+    g.fill();
     g.restore();
   }
-
-  // Lacquer speckle
-  for (let i = 0; i < 2500; i++) {
-    g.fillStyle = i % 3 === 0 ? 'rgba(255, 235, 200, 0.025)' : 'rgba(0, 0, 0, 0.05)';
-    g.fillRect(rand(i) * S, rand(i + 900) * S, 2, 2);
-  }
   return toTex(c);
+}
+
+function createFloorTex() {
+  const S = 512;
+  const c = makeCanvas(S, S);
+  const g = c.getContext('2d');
+  g.fillStyle = '#140f18';
+  g.fillRect(0, 0, S, S);
+
+  // Rich Art-Deco dark-walnut & satin-obsidian diamond parquet with subtle brass grout!
+  const step = 64;
+  for (let y = -step; y < S + step; y += step) {
+    for (let x = -step; x < S + step; x += step) {
+      const alt = ((x / step + y / step) & 1) === 0;
+      g.fillStyle = alt ? '#1b141e' : '#120e17';
+      g.beginPath();
+      g.moveTo(x + step / 2, y);
+      g.lineTo(x + step, y + step / 2);
+      g.lineTo(x + step / 2, y + step);
+      g.lineTo(x, y + step / 2);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(222, 178, 92, 0.22)';
+      g.lineWidth = 1.5;
+      g.stroke();
+    }
+  }
+  // Subtle wood-grain sheen lines
+  for (let i = 0; i < 600; i++) {
+    g.fillStyle = i % 2 ? 'rgba(255, 224, 170, 0.025)' : 'rgba(0, 0, 0, 0.05)';
+    g.fillRect(rand(i) * S, rand(i + 400) * S, 18, 1.5);
+  }
+  return toTex(c, { repeat: [7, 5] });
 }
 
 function createSusanTex() {
@@ -180,28 +243,30 @@ function createWallTex() {
   const c = makeCanvas(S, S);
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, S);
-  grad.addColorStop(0, '#0e0c18');
-  grad.addColorStop(1, '#0a0910');
+  grad.addColorStop(0, '#141126');
+  grad.addColorStop(1, '#0c0a16');
   g.fillStyle = grad;
   g.fillRect(0, 0, S, S);
 
-  // Faint diamond lattice
-  g.strokeStyle = 'rgba(214, 176, 98, 0.07)';
-  g.lineWidth = 1.5;
-  for (let i = -S; i < S * 2; i += 64) {
-    g.beginPath();
-    g.moveTo(i, 0);
-    g.lineTo(i + S, S);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(i, S);
-    g.lineTo(i + S, 0);
-    g.stroke();
+  // Gatsby Art-Deco gilded scallop fan wallpaper!
+  const step = 64;
+  for (let row = 0; row <= S / step + 1; row++) {
+    const y = row * step;
+    const xOff = (row % 2) * (step / 2);
+    for (let x = -step; x <= S + step; x += step) {
+      [28, 20, 12].forEach((r, idx) => {
+        g.strokeStyle = idx === 0 ? 'rgba(232, 190, 102, 0.24)' : 'rgba(232, 190, 102, 0.13)';
+        g.lineWidth = idx === 0 ? 2 : 1.2;
+        g.beginPath();
+        g.arc(x + xOff, y, r, Math.PI, 0);
+        g.stroke();
+      });
+    }
   }
-  // Gold pinstripe pairs
-  [[120, 0.42], [132, 0.24], [376, 0.42], [388, 0.24]].forEach(([x, a]) => {
-    g.fillStyle = `rgba(226, 186, 102, ${a})`;
-    g.fillRect(x, 0, 3, S);
+  // Vertical antique gold architectural trim bars
+  [[124, 0.36], [132, 0.18], [380, 0.36], [388, 0.18]].forEach(([x, a]) => {
+    g.fillStyle = `rgba(232, 190, 102, ${a})`;
+    g.fillRect(x, 0, 2.5, S);
   });
   return c;
 }
@@ -604,6 +669,7 @@ export function createPartyTextures(renderer) {
     mouths: Object.fromEntries(['cat', 'smile', 'grin', 'open', 'wavy', 'flat'].map((k) => [k, createMouthTex(k)])),
     env: createEnvMap(renderer),
     tableTop: createTableTopTex(),
+    floor: createFloorTex(),
     susan: createSusanTex(),
     wallCanvas,
     makeWallTex: (rx, ry) => toTex(wallCanvas, { repeat: [rx, ry] }),
