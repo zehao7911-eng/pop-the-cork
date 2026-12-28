@@ -165,6 +165,8 @@ const state = {
   hitStop: 0,
 };
 const hold = { pressed: false };
+let tipReadyAt = performance.now() + 1700;
+setTimeout(() => updateHud(), 1750);
 
 function wait(ms, token) {
   return new Promise((res) => setTimeout(() => res(token === state.token), ms));
@@ -393,7 +395,7 @@ function updateHud() {
   hintChip.textContent = hint;
   hintChip.className = hint ? hintCls : 'hidden';
 
-  firstTip.classList.toggle('hidden', s.firstTwistDone || ph !== 'player_turn');
+  firstTip.classList.toggle('hidden', s.firstTwistDone || ph !== 'player_turn' || performance.now() < tipReadyAt);
   updateTension();
 }
 
