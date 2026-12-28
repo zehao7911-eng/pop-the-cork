@@ -203,7 +203,7 @@ i.glass.off { color: rgba(255, 255, 255, 0.18); }
 /* ---------- REWARD TOAST & BANNERS & CALLOUTS ---------- */
 #reward-layer {
   position: absolute;
-  top: 17%;
+  top: 10.5%;
   left: 0;
   right: 0;
   display: flex;
