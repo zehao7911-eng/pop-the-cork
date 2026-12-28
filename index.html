@@ -19,28 +19,42 @@
         <svg class="deco-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <span id="clock-text">11:50 PM</span>
         <span class="divider"></span>
-        <span id="bottle-text">BOTTLE 1/6</span>
+        <span id="bottle-text">1/6</span>
       </div>
-      <button id="btn-sound" type="button" aria-label="Toggle sound" aria-pressed="false">
-        <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-        <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
-      </button>
+      <div id="hud-right">
+        <div id="score-pill" aria-label="Party score">
+          <svg class="deco-star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.3 6.8.8-5 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8-5-4.7 6.8-.8z"/></svg>
+          <span id="score-val">0</span>
+          <span id="streak-badge" class="hidden">x2</span>
+        </div>
+        <button id="btn-sound" type="button" aria-label="Toggle sound" aria-pressed="false">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+      </div>
     </header>
 
+    <div id="reward-layer" aria-live="polite"></div>
     <div id="banner-layer" aria-live="polite"></div>
     <div id="callout"></div>
 
     <div id="first-tip" class="hidden">
       <div class="tip-card">
-        <b>HOLD to twist the cork</b>
-        <span>Release to stop (1&ndash;3 clicks). Whoever pops it gets soaked!</span>
+        <span id="tip-tag">GUIDE</span>
+        <div class="tip-copy">
+          <b id="tip-title">HOLD to twist the cork</b>
+          <span id="tip-desc">Tap = 1 click &middot; Hold = 2&ndash;3 clicks. Push guests into RED!</span>
+        </div>
       </div>
-      <svg class="tip-hand" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11V4.5a1.5 1.5 0 0 1 3 0V10h.5V8.5a1.5 1.5 0 0 1 3 0V10h.5v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a5 5 0 0 1-4-2l-3.3-4.4a1.4 1.4 0 0 1 2.1-1.8L9 14.5z"/></svg>
+      <svg id="tip-hand" class="tip-hand" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11V4.5a1.5 1.5 0 0 1 3 0V10h.5V8.5a1.5 1.5 0 0 1 3 0V10h.5v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.2a5 5 0 0 1-4-2l-3.3-4.4a1.4 1.4 0 0 1 2.1-1.8L9 14.5z"/></svg>
     </div>
 
     <section id="panel">
       <div id="turn-row">
-        <span id="turn-text">YOUR TURN</span>
+        <div class="turn-left">
+          <span id="turn-text">YOUR TURN</span>
+          <span id="dir-badge" title="Turn order">&#8635; CW</span>
+        </div>
         <span id="you-box"><small>YOU</small><span id="you-lives"></span></span>
       </div>
       <div id="pressure">
@@ -50,11 +64,12 @@
       <div id="hint-chip" class="hidden"></div>
       <div id="prop-row"></div>
       <button id="btn-twist" type="button" aria-label="Hold to twist the cork">
+        <span id="twist-fill"></span>
         <span class="twist-main">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6"/><path d="M18 2.5V7h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6"/><path d="M6 21.5V17h4.5"/></svg>
-          HOLD TO TWIST
+          <span id="twist-label">HOLD TO TWIST</span>
         </span>
-        <span id="twist-sub">Release to stop &middot; max 3 clicks</span>
+        <span id="twist-sub">Tap = 1 click &middot; Hold = 2&ndash;3 clicks</span>
         <span id="twist-pips"><i></i><i></i><i></i></span>
       </button>
     </section>
@@ -66,7 +81,7 @@
         <div id="result-badge">WIN</div>
         <ol id="result-rank"></ol>
         <div class="result-stats">
-          <div><b id="stat-bravery">0</b><span>BRAVERY</span></div>
+          <div><b id="stat-bravery">0</b><span>SCORE</span></div>
           <div><b id="stat-best">0</b><span>BEST</span></div>
           <div><b id="stat-bottles">0</b><span>BOTTLES</span></div>
         </div>
