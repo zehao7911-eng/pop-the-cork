@@ -82,12 +82,17 @@ const fxCtx = fxCanvas.getContext('2d');
 const panelEl = $('panel');
 const clockText = $('clock-text');
 const bottleText = $('bottle-text');
+const scorePill = $('score-pill');
+const scoreVal = $('score-val');
+const streakBadge = $('streak-badge');
 const btnSound = $('btn-sound');
 const iconOn = $('icon-sound-on');
 const iconOff = $('icon-sound-off');
+const rewardLayer = $('reward-layer');
 const bannerLayer = $('banner-layer');
 const calloutEl = $('callout');
 const turnText = $('turn-text');
+const dirBadge = $('dir-badge');
 const youLives = $('you-lives');
 const track = $('pressure-track');
 const zoneText = $('zone-text');
@@ -95,9 +100,15 @@ const riskText = $('risk-text');
 const hintChip = $('hint-chip');
 const propRow = $('prop-row');
 const btnTwist = $('btn-twist');
+const twistFill = $('twist-fill');
+const twistLabel = $('twist-label');
 const twistSub = $('twist-sub');
 const pips = [...document.querySelectorAll('#twist-pips i')];
 const firstTip = $('first-tip');
+const tipTag = $('tip-tag');
+const tipTitle = $('tip-title');
+const tipDesc = $('tip-desc');
+const tipHand = $('tip-hand');
 const resultPanel = $('result-panel');
 const resultKicker = $('result-kicker');
 const resultTitle = $('result-title');
@@ -156,7 +167,17 @@ const state = {
   listen: null,
   publicHint: null,
   redThisTurn: 0,
+  streak: 0,
+  score: 0,
+  scoreVis: 0,
+  lastPlayerTrap: null,
+  newestPropIdx: -1,
   firstTwistDone: false,
+  usedListen: false,
+  usedDare: false,
+  camMode: 'table',
+  camSeat: 0,
+  twistClicksLive: 0,
   gold: 0,
   foam: 0,
   tension: 0,
@@ -164,9 +185,9 @@ const state = {
   camShake: 0,
   hitStop: 0,
 };
-const hold = { pressed: false };
-let tipReadyAt = performance.now() + 1700;
-setTimeout(() => updateHud(), 1750);
+const hold = { pressed: false, charging: false, chargeStart: 0, chargeDur: 460 };
+let tipReadyAt = performance.now() + 900;
+setTimeout(() => updateHud(), 950);
 
 function wait(ms, token) {
   return new Promise((res) => setTimeout(() => res(token === state.token), ms));
@@ -178,7 +199,7 @@ function waitUntil(ms, token, cond) {
     const iv = setInterval(() => {
       if (token !== state.token) { clearInterval(iv); res(false); return; }
       if (cond() || performance.now() - start >= ms) { clearInterval(iv); res(true); }
-    }, 25);
+    }, 20);
   });
 }
 
@@ -210,14 +231,23 @@ function nextAlive(from, dir) {
   return from;
 }
 
-// ---- UI HELPERS ----
+// ---- UI & REWARD FEEDBACK HELPERS ----
 function showBanner(text, variant = '') {
   bannerLayer.innerHTML = '';
   const el = document.createElement('div');
   el.className = `banner ${variant}`;
   el.textContent = text;
   bannerLayer.appendChild(el);
-  setTimeout(() => el.remove(), 2000);
+  setTimeout(() => el.remove(), 1850);
+}
+
+function showReward(kicker, title, sub, variant = '') {
+  rewardLayer.innerHTML = '';
+  const el = document.createElement('div');
+  el.className = `reward-card ${variant}`;
+  el.innerHTML = `<span class="reward-kicker">${kicker}</span><b class="reward-title">${title}</b><span class="reward-sub">${sub}</span>`;
+  rewardLayer.appendChild(el);
+  setTimeout(() => el.remove(), 1800);
 }
 
 let calloutTimer = null;
@@ -230,7 +260,7 @@ function showCallout(text, variant = '') {
   calloutTimer = setTimeout(() => { calloutEl.className = ''; }, variant === 'ny' ? 2600 : 900);
 }
 
-function say(i, text, dur = 1.8) {
+function say(i, text, dur = 1.65) {
   if (!bubbles[i]) return;
   const b = bubbles[i];
   b.el.textContent = text;
@@ -249,8 +279,49 @@ function toScreen(v) {
 const popups = [];
 function popupAt(worldPos, text, color = '#ffe39a', big = false) {
   const p = toScreen(worldPos);
-  if (popups.length > 4) popups.shift();
+  if (popups.length > 5) popups.shift();
   popups.push({ x: Math.max(70, Math.min(stageW - 70, p.x)), y: p.y, text, color, big, life: 1 });
+}
+
+// Flying 2D Gold Coins arcing from 3D world position straight into the Score Pill!
+const coins = [];
+let bumpTimer = null;
+function bumpScorePill() {
+  scorePill.classList.remove('bump');
+  void scorePill.offsetWidth;
+  scorePill.classList.add('bump');
+  if (bumpTimer) clearTimeout(bumpTimer);
+  bumpTimer = setTimeout(() => scorePill.classList.remove('bump'), 180);
+}
+
+function awardScore(pts, worldPos, coinCount = 6) {
+  if (pts <= 0) return;
+  state.score += pts;
+  if (state.players[0]) state.players[0].score = state.score;
+  const start = toScreen(worldPos);
+  const stRect = stageEl.getBoundingClientRect();
+  const scRect = scorePill.getBoundingClientRect();
+  const tx = (scRect.left + scRect.width * 0.45) - stRect.left;
+  const ty = (scRect.top + scRect.height * 0.5) - stRect.top;
+  const n = Math.max(1, Math.min(18, coinCount));
+  const perCoin = pts / n;
+  for (let k = 0; k < n; k++) {
+    const spreadX = (Math.random() - 0.5) * 110;
+    const spreadY = -45 - Math.random() * 65;
+    coins.push({
+      sx: start.x + (Math.random() - 0.5) * 26,
+      sy: start.y + (Math.random() - 0.5) * 18,
+      cx: (start.x + tx) * 0.5 + spreadX,
+      cy: Math.min(start.y, ty) + spreadY,
+      tx,
+      ty,
+      t: -k * 0.045,
+      dur: 0.52 + Math.random() * 0.16,
+      pts: perCoin,
+      idx: k,
+      spin: Math.random() * 6,
+    });
+  }
 }
 
 const foamSplats = [];
@@ -294,14 +365,107 @@ function updateTension() {
   if (state.phase === 'end' || state.phase === 'setup') t = 0;
   state.tension = t;
   audio.setTension(t);
-  party.setPressure(state.C / Math.max(1, state.hi));
+  party.setPressure(state.C / Math.max(1, state.hi), state.C + 1 >= state.lo && state.phase !== 'setup' && state.phase !== 'end');
+}
+
+function computeCoach(known, myProps) {
+  const s = state;
+  if (s.phase !== 'player_turn' || performance.now() < tipReadyAt) return null;
+  const hasEscape = myProps.includes('spin') || myProps.includes('toast');
+  const escapeProp = myProps.includes('spin') ? 'spin' : (myProps.includes('toast') ? 'toast' : null);
+
+  if (known === 'pop' && s.C + 1 >= s.lo) {
+    if (hasEscape) {
+      return {
+        tag: 'DANGER',
+        title: 'NEXT CLICK WILL POP!',
+        desc: `Tap ${escapeProp.toUpperCase()} now to dodge & trap the next guest (+500)!`,
+        alert: true,
+        pulseProp: escapeProp,
+        pulseTwist: false,
+        hand: false,
+      };
+    }
+    return {
+      tag: 'OH NO!',
+      title: 'LAST CLICK LEFT!',
+      desc: 'Brace yourself for the champagne blast!',
+      alert: true,
+      pulseProp: null,
+      pulseTwist: true,
+      hand: false,
+    };
+  }
+  if (s.dareMin > 1) {
+    return {
+      tag: 'DARED',
+      title: 'YOU MUST TWIST 2+ CLICKS!',
+      desc: hasEscape ? `Hold TWIST for 2+ clicks — or tap ${escapeProp.toUpperCase()} to escape!` : 'Hold the button until 2 clicks snap!',
+      alert: true,
+      pulseProp: escapeProp,
+      pulseTwist: true,
+      hand: true,
+    };
+  }
+  if (s.listen && s.listen.who === 0 && s.listen.atC === s.C && !s.listen.pop && s.C + 1 >= s.lo) {
+    return {
+      tag: 'SAFE!',
+      title: 'CONFIRMED SAFE CLICK!',
+      desc: `Twist now for FREE +${150 * Math.max(1, s.streak + 1)} pts & build your streak!`,
+      alert: false,
+      pulseProp: null,
+      pulseTwist: true,
+      hand: true,
+    };
+  }
+  if (!s.firstTwistDone && s.C + 1 < s.lo) {
+    return {
+      tag: 'STEP 1',
+      title: 'HOLD to twist 1–3 clicks!',
+      desc: `Hold past SAFE 1–${s.lo - 1} to push ${nameOf(nextAlive(0, s.dir))} straight into RED!`,
+      alert: false,
+      pulseProp: null,
+      pulseTwist: true,
+      hand: true,
+    };
+  }
+  if (s.C + 1 >= s.lo && myProps.includes('listen') && !s.usedListen) {
+    return {
+      tag: 'STEP 2',
+      title: 'RED POP ZONE! (+150/click)',
+      desc: 'Tap LISTEN to peek safely — or risk twisting for big gold & streak!',
+      alert: false,
+      pulseProp: 'listen',
+      pulseTwist: false,
+      hand: false,
+    };
+  }
+  if (myProps.includes('dare') && !s.usedDare && s.pendingDare === 0 && s.bottleNum <= 2) {
+    return {
+      tag: 'TIP',
+      title: 'TRAP WITH DARE!',
+      desc: `Tap DARE to force ${nameOf(nextAlive(0, s.dir))} to twist 2+ clicks!`,
+      alert: false,
+      pulseProp: 'dare',
+      pulseTwist: false,
+      hand: false,
+    };
+  }
+  return null;
 }
 
 function updateHud() {
   const s = state;
   const ended = s.phase === 'end';
-  bottleText.textContent = ended ? (s.players[0] && s.players[0].out ? 'SOAKED' : 'HAPPY 2027') : (s.bottleNum === TOTAL_BOTTLES ? 'LAST BOTTLE' : `BOTTLE ${s.bottleNum}/${TOTAL_BOTTLES}`);
+  bottleText.textContent = ended ? (s.players[0] && s.players[0].out ? 'SOAKED' : '2027!') : `${s.bottleNum}/${TOTAL_BOTTLES}`;
   if (!ended) clockText.textContent = `${CLOCK[s.bottleNum - 1]} PM`;
+
+  scoreVal.textContent = String(Math.round(s.scoreVis));
+  streakBadge.classList.toggle('hidden', s.streak < 2);
+  if (s.streak >= 2) streakBadge.textContent = s.streak >= 4 ? `x${s.streak} HOT` : `x${s.streak}`;
+
+  dirBadge.textContent = s.dir > 0 ? '\u21bb CW' : '\u21ba CCW';
+  dirBadge.classList.toggle('ccw', s.dir < 0);
 
   const known = knownNext(0);
   let html = '';
@@ -325,14 +489,14 @@ function updateHud() {
   let cls = 'cool';
   if (known === 'pop' && s.C + 1 >= s.lo) { label = 'NEXT CLICK WILL POP!'; cls = 'hot'; }
   else if (known === 'safe' && s.C + 1 >= s.lo) { label = 'NEXT CLICK: SAFE (HEARD)'; cls = 'cool'; }
-  else if (risk === 0) { label = 'NEXT CLICK: SAFE'; cls = 'cool'; }
-  else { label = `NEXT CLICK: ${Math.round(risk * 100)}% POP`; cls = risk >= 0.5 ? 'hot' : 'warm'; }
+  else if (risk === 0) { label = 'NEXT CLICK: SAFE (+25)'; cls = 'cool'; }
+  else { label = `${Math.round(risk * 100)}% POP \u00b7 +${150 * Math.max(1, s.streak + 1)} PTS`; cls = risk >= 0.5 ? 'hot' : 'warm'; }
   riskText.textContent = label;
   riskText.className = cls;
 
   const ph = s.phase;
   if (ph === 'player_turn') turnText.textContent = s.dareMin > 1 ? 'YOUR TURN \u00b7 DARED!' : 'YOUR TURN';
-  else if (ph === 'twisting') turnText.textContent = 'TWISTING...';
+  else if (ph === 'twisting') turnText.textContent = `TWISTING (${s.twistClicksLive}/3)...`;
   else if (ph === 'ai_turn') turnText.textContent = `${nameOf(s.turn)}'S TURN`;
   else if (ph === 'pop') turnText.textContent = 'POP!!';
   else if (ph === 'setup') turnText.textContent = 'FRESH BOTTLE...';
@@ -341,20 +505,24 @@ function updateHud() {
 
   youLives.innerHTML = glassIcons(s.players[0] ? s.players[0].lives : START_LIVES);
 
-  // Props
   const me = s.players[0];
+  const coach = me ? computeCoach(known, me.props) : null;
+
+  // Props
   propRow.innerHTML = '';
   if (me) {
     if (me.props.length === 0) {
       const msg = document.createElement('div');
       msg.className = 'no-props';
-      msg.textContent = 'Survive 2+ red clicks in one turn to earn a prop';
+      msg.textContent = 'Survive 2+ red clicks or trap a guest to earn a prop!';
       propRow.appendChild(msg);
     }
     me.props.forEach((id, idx) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `prop-btn prop-${id}`;
+      const isCoachPulse = coach && coach.pulseProp === id;
+      const isNew = idx === s.newestPropIdx;
+      b.className = `prop-btn prop-${id}${isCoachPulse ? ' coach-pulse' : ''}${isNew ? ' prop-new' : ''}`;
       const blocked = (id === 'listen' && knownNext(0) !== null) || (id === 'dare' && s.pendingDare > 0);
       b.disabled = ph !== 'player_turn' || blocked;
       b.innerHTML = `${PROP_SVG[id]}<span class="p-name">${PROPS[id].name}</span><span class="p-sub">${PROPS[id].sub}</span>`;
@@ -367,7 +535,17 @@ function updateHud() {
   btnTwist.disabled = !myTurn;
   btnTwist.classList.toggle('hot', myTurn && (known === 'pop' || risk >= 0.5));
   btnTwist.classList.toggle('dared', myTurn && s.dareMin > 1);
-  twistSub.textContent = myTurn && s.dareMin > 1 ? 'DARED \u00b7 MUST TWIST 2+' : 'Release to stop \u00b7 max 3 clicks';
+  btnTwist.classList.toggle('coach-pulse', Boolean(coach && coach.pulseTwist));
+  if (ph === 'twisting') {
+    if (s.twistClicksLive >= 3) twistLabel.textContent = 'MAX 3 CLICKS!';
+    else if (s.twistClicksLive >= 2) twistLabel.textContent = 'CLICK 2 \u00b7 RELEASE OR 3!';
+    else if (s.twistClicksLive >= 1) twistLabel.textContent = s.dareMin > 1 ? 'KEEP HOLDING FOR 2!' : 'CLICK 1 \u00b7 KEEP HOLDING!';
+    else twistLabel.textContent = 'TWISTING...';
+    twistSub.textContent = s.twistClicksLive >= s.dareMin ? 'Release anytime to stop' : `Keep holding (min ${s.dareMin})`;
+  } else {
+    twistLabel.textContent = 'HOLD TO TWIST';
+    twistSub.textContent = myTurn && s.dareMin > 1 ? 'DARED \u00b7 MUST TWIST 2+' : 'Tap = 1 click \u00b7 Hold = 2\u20133 clicks';
+  }
 
   for (let i = 1; i <= 3; i++) {
     const p = s.players[i];
@@ -379,43 +557,60 @@ function updateHud() {
     pl.querySelector('.plate-props').innerHTML = p.props.map(() => '<i></i>').join('');
   }
 
-  // Hint chip
+  // Hint chip (for mid-turn public info)
   let hint = '';
   let hintCls = '';
-  if (s.publicHint && s.publicHint.atC === s.C && (ph === 'player_turn' || ph === 'ai_turn')) {
+  if (s.publicHint && s.publicHint.atC === s.C && ph === 'ai_turn') {
     hint = `${nameOf(s.publicHint.by)} LISTENED & DODGED \u2014 NEXT CLICK POPS!`;
-    hintCls = 'hot';
-  } else if (s.listen && s.listen.who === 0 && s.listen.atC === s.C && ph === 'player_turn') {
-    hint = s.listen.pop ? 'YOU HEARD IT: NEXT CLICK POPS! DODGE IT!' : 'YOU HEARD IT: NEXT CLICK IS SAFE';
-    hintCls = s.listen.pop ? 'hot' : 'cool';
-  } else if (ph === 'player_turn' && s.C + 1 >= s.lo && remainingCount() === 1) {
-    hint = 'ONLY ONE CLICK LEFT \u2014 IT WILL POP!';
     hintCls = 'hot';
   }
   hintChip.textContent = hint;
   hintChip.className = hint ? hintCls : 'hidden';
 
-  firstTip.classList.toggle('hidden', s.firstTwistDone || ph !== 'player_turn' || performance.now() < tipReadyAt);
+  // Live Contextual Coach Bar
+  if (coach) {
+    tipTag.textContent = coach.tag;
+    tipTitle.textContent = coach.title;
+    tipDesc.textContent = coach.desc;
+    firstTip.classList.toggle('alert', Boolean(coach.alert));
+    tipHand.classList.toggle('hidden', !coach.hand);
+    firstTip.classList.remove('hidden');
+  } else {
+    firstTip.classList.add('hidden');
+  }
+
   updateTension();
 }
 
 // ---- GAME FLOW ----
 function startMatch() {
   state.token++;
-  state.players = GUESTS.map((g, i) => ({ idx: i, name: g.name, lives: START_LIVES, props: [], bravery: 0, out: false }));
+  state.players = GUESTS.map((g, i) => ({ idx: i, name: g.name, lives: START_LIVES, props: [], bravery: 0, score: 0, out: false }));
   state.players[0].props = ['listen', 'spin'];
   for (let i = 1; i <= 3; i++) state.players[i].props = [randomProp()];
   state.dir = 1;
   state.bottleNum = 1;
+  state.streak = 0;
+  state.score = 0;
+  state.scoreVis = 0;
+  state.lastPlayerTrap = null;
+  state.newestPropIdx = -1;
+  state.camMode = 'table';
+  state.camSeat = 0;
+  state.twistClicksLive = 0;
   state.gold = 0;
   state.foam = 0;
   state.camShake = 0;
   state.hitStop = 0;
   foamSplats.length = 0;
   popups.length = 0;
+  coins.length = 0;
   hold.pressed = false;
+  hold.charging = false;
+  twistFill.style.width = '0%';
   btnTwist.classList.remove('holding');
   bannerLayer.innerHTML = '';
+  rewardLayer.innerHTML = '';
   calloutEl.className = '';
   resultPanel.classList.add('hidden');
   document.body.classList.remove('state-end');
@@ -427,6 +622,8 @@ function startMatch() {
 async function startBottle(starter) {
   const token = state.token;
   state.phase = 'setup';
+  state.camMode = 'table';
+  state.newestPropIdx = -1;
   const b = state.bottleNum;
   if (b === 1) { state.lo = 4; state.hi = 9; }
   else if (b === TOTAL_BOTTLES) { state.lo = 3 + Math.floor(Math.random() * 3); state.hi = state.lo + 4; }
@@ -437,11 +634,16 @@ async function startBottle(starter) {
   state.publicHint = null;
   state.pendingDare = 0;
   state.dareMin = 1;
+  state.lastPlayerTrap = null;
   state.turn = starter;
   let dealt = false;
   if (b > 1) {
     for (const p of state.players) {
-      if (!p.out && p.props.length < 3) { p.props.push(randomProp()); dealt = true; }
+      if (!p.out && p.props.length < 3) {
+        p.props.push(randomProp());
+        if (p.idx === 0) state.newestPropIdx = p.props.length - 1;
+        dealt = true;
+      }
     }
   }
   party.resetBottle();
@@ -449,9 +651,10 @@ async function startBottle(starter) {
   party.setActiveSeat(starter);
   audio.chime();
   updateHud();
-  showBanner(b === TOTAL_BOTTLES ? `LAST BOTTLE OF 2026! POP ZONE ${state.lo}\u2013${state.hi}` : `BOTTLE ${b} \u00b7 POP ZONE ${state.lo}\u2013${state.hi}`, 'gold');
-  if (dealt) setTimeout(() => { if (token === state.token) audio.propGain(); }, 450);
-  if (!(await wait(b === 1 ? 800 : 1300, token))) return;
+  showBanner(b === TOTAL_BOTTLES ? `FINAL BOTTLE! POP ZONE ${state.lo}\u2013${state.hi}` : `BOTTLE ${b} \u00b7 POP ZONE ${state.lo}\u2013${state.hi}`, 'gold');
+  if (dealt) setTimeout(() => { if (token === state.token) audio.propGain(); }, 350);
+  if (!(await wait(b === 1 ? 620 : 1050, token))) return;
+  state.newestPropIdx = -1;
   beginTurn(starter);
 }
 
@@ -460,16 +663,20 @@ function beginTurn(i) {
   state.dareMin = state.pendingDare > 0 ? state.pendingDare : 1;
   state.pendingDare = 0;
   state.redThisTurn = 0;
+  state.twistClicksLive = 0;
   party.faceSeat(i);
   party.setActiveSeat(i);
   if (state.dareMin > 1) party.dareFx(i);
   setPips(0);
   if (i === 0) {
     state.phase = 'player_turn';
+    state.camMode = 'table';
     updateHud();
-    if (state.dareMin > 1) showBanner('YOU WERE DARED! TWIST 2 OR MORE', 'danger');
+    if (state.dareMin > 1) showBanner('YOU WERE DARED! TWIST 2+ CLICKS', 'danger');
   } else {
     state.phase = 'ai_turn';
+    state.camMode = 'guest_focus';
+    state.camSeat = i;
     updateHud();
     runAiTurn(i);
   }
@@ -478,22 +685,43 @@ function beginTurn(i) {
 function doClick(i) {
   state.C++;
   const danger = state.C >= state.lo;
-  party.twistClick(danger);
+  party.twistClick(danger, i);
   audio.click(state.C / state.hi);
-  if (i === 0) vibrate(danger ? 20 : 8);
+  if (danger) audio.hiss(state.C / state.hi);
+  if (i === 0) vibrate(danger ? 22 : 9);
   if (state.C === state.P) {
     popSequence(i);
     return true;
   }
+  const cw = party.corkWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.14, 0));
   if (danger) {
     state.players[i].bravery++;
     state.redThisTurn++;
+    if (i === 0) {
+      state.streak++;
+      const pts = 150 * state.streak;
+      state.gold = Math.max(state.gold, 0.35);
+      awardScore(pts, cw, Math.min(10, 4 + state.streak * 2));
+      party.rewardBurst(false);
+      popupAt(cw, state.streak >= 2 ? `SURVIVED! +${pts} (x${state.streak})` : `SURVIVED! +${pts}`, '#8ff5be', true);
+    } else {
+      state.players[i].score += 150;
+      popupAt(cw, `CLICK ${state.C}! SAFE!`, '#ffcf73', true);
+    }
     for (let g = 1; g <= 3; g++) {
-      if (g !== i && !state.players[g].out && Math.random() < 0.55) party.guests[g].setMood('nervous', 0.6);
+      if (g !== i && !state.players[g].out) {
+        party.guests[g].setMood(Math.random() < 0.5 ? 'gasp' : 'nervous', 0.75);
+      }
+    }
+  } else {
+    if (i === 0) {
+      awardScore(25, cw, 2);
+      popupAt(cw, `CLICK ${state.C} · +25`, '#ffeaa8', false);
+    } else {
+      state.players[i].score += 25;
+      popupAt(cw, `click ${state.C}`, '#efe4c8', false);
     }
   }
-  const cw = party.corkWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.12, 0));
-  popupAt(cw, danger ? `CLICK ${state.C}!` : `click ${state.C}`, danger ? '#ffcf73' : '#efe4c8', danger);
   updateHud();
   return false;
 }
@@ -501,15 +729,23 @@ function doClick(i) {
 async function popSequence(i) {
   const token = state.token;
   state.phase = 'pop';
+  state.camMode = 'pop';
+  state.camSeat = i;
   hold.pressed = false;
+  hold.charging = false;
+  party.setCharge(0);
+  twistFill.style.width = '0%';
   btnTwist.classList.remove('holding');
   audio.pop();
-  state.hitStop = 0.13;
-  state.camShake = 1;
-  state.gold = 0.5;
+  state.hitStop = 0.12;
+  state.camShake = 1.05;
+  state.gold = 0.55;
   showCallout('POP!', 'pop');
   updateHud();
   const p = state.players[i];
+  const wasTrapped = i > 0 && state.lastPlayerTrap && state.lastPlayerTrap.bottle === state.bottleNum && state.lastPlayerTrap.victim === i;
+  const trapMode = wasTrapped ? state.lastPlayerTrap.mode : null;
+
   await new Promise((res) => {
     party.popCork(i, () => {
       if (token !== state.token) { res(); return; }
@@ -518,6 +754,7 @@ async function popSequence(i) {
       audio.splash();
       audio.glassBreak();
       if (i === 0) {
+        state.streak = 0;
         state.foam = 1;
         spawnFoamSplats(12);
         vibrate([70, 40, 150]);
@@ -536,21 +773,44 @@ async function popSequence(i) {
         party.guests[i].soak();
         say(i, pick(QUIPS[i].soaked));
         audio.partyHorn();
-        showBanner(p.lives > 0 ? `${p.name} GOT SOAKED! -1 GLASS` : `${p.name} IS SOAKED OUT!`, 'gold');
         for (let g = 1; g <= 3; g++) {
           if (g !== i && !state.players[g].out) party.guests[g].setMood('laugh', 1.6);
         }
-        popupAt(party.guestHeadWorld(i, new THREE.Vector3()).add(new THREE.Vector3(0, 0.55, 0)), 'SPLASH!', '#bfe9ff', true);
+        const headPos = party.guestHeadWorld(i, new THREE.Vector3()).add(new THREE.Vector3(0, 0.52, 0));
+        popupAt(headPos, 'SPLASH!', '#bfe9ff', true);
+
+        // JUICY REWARD PAYOUT WHEN AN AI GETS SOAKED!
+        if (wasTrapped && !state.players[0].out) {
+          const bonus = trapMode === 'push' ? 300 : 500;
+          let extraSub = `+${bonus} PTS!`;
+          if (state.players[0].props.length < 3 && trapMode !== 'push') {
+            const np = randomProp();
+            state.players[0].props.push(np);
+            state.newestPropIdx = state.players[0].props.length - 1;
+            extraSub = `+${bonus} PTS · +${PROPS[np].name}!`;
+          }
+          audio.jackpot();
+          party.rewardBurst(true);
+          state.gold = 0.85;
+          awardScore(bonus, headPos, 16);
+          showReward(trapMode === 'push' ? 'PRESSURE TRAP!' : 'MASTER BLUFF!', 'OUTPLAYED!', extraSub, 'trap');
+          showBanner(p.lives > 0 ? `${p.name} FELL FOR YOUR TRAP!` : `${p.name} SOAKED OUT!`, 'gold');
+        } else if (!state.players[0].out) {
+          awardScore(200, headPos, 8);
+          showReward('BOTTLE CLEARED', 'STAYED DRY!', '+200 BONUS PTS');
+          showBanner(p.lives > 0 ? `${p.name} GOT SOAKED! -1 GLASS` : `${p.name} IS SOAKED OUT!`, 'gold');
+        }
       }
       if (p.lives === 0) {
         p.out = true;
-        if (i > 0) setTimeout(() => { if (token === state.token) party.guests[i].setOut(true); }, 1500);
+        if (i > 0) setTimeout(() => { if (token === state.token) party.guests[i].setOut(true); }, 1350);
       }
       updateHud();
       res();
     });
   });
-  if (!(await wait(1750, token))) return;
+
+  if (!(await wait(1420, token))) return;
   if (state.players[0].out) { finishMatch('lose'); return; }
   if ([1, 2, 3].every((k) => state.players[k].out)) { finishMatch('sweep'); return; }
   if (state.bottleNum >= TOTAL_BOTTLES) { finishMatch('midnight'); return; }
@@ -563,44 +823,74 @@ async function endTwistTurn(i) {
   const token = state.token;
   state.phase = 'passing';
   const p = state.players[i];
-  if (state.redThisTurn >= 2 && p.props.length < 3) {
-    const np = randomProp();
-    p.props.push(np);
-    audio.propGain();
-    const pos = i === 0 ? new THREE.Vector3(0, 0.6, 1.1) : party.guestHeadWorld(i, new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0));
-    popupAt(pos, `DARING! +${PROPS[np].name}`, '#a8f5c8', true);
-    if (i > 0) say(i, pick(QUIPS[i].brave));
-    else showBanner(`DARING TWIST! YOU EARNED ${PROPS[np].name}`, 'safe');
+  const nextSeat = nextAlive(i, state.dir);
+  if (i === 0 && state.C + 1 >= state.lo && nextSeat > 0) {
+    state.lastPlayerTrap = { bottle: state.bottleNum, mode: 'push', victim: nextSeat };
+  }
+  if (state.redThisTurn >= 2) {
+    let sub = '+300 BONUS PTS!';
+    if (p.props.length < 3) {
+      const np = randomProp();
+      p.props.push(np);
+      if (i === 0) state.newestPropIdx = p.props.length - 1;
+      sub = `+300 PTS · +${PROPS[np].name}!`;
+    }
+    const pos = i === 0 ? party.corkWorld(new THREE.Vector3()) : party.guestHeadWorld(i, new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0));
+    if (i === 0) {
+      audio.jackpot();
+      party.rewardBurst(true);
+      state.gold = 0.75;
+      awardScore(300, pos, 14);
+      showReward('2+ RED CLICKS SURVIVED', 'DARING JACKPOT!', sub);
+    } else {
+      audio.propGain();
+      p.score += 300;
+      popupAt(pos, 'DARING! +PROP', '#a8f5c8', true);
+      say(i, pick(QUIPS[i].brave));
+    }
   }
   updateHud();
-  if (!(await wait(i === 0 ? 420 : 360, token))) return;
-  beginTurn(nextAlive(i, state.dir));
+  if (!(await wait(i === 0 ? 320 : 280, token))) return;
+  state.newestPropIdx = -1;
+  beginTurn(nextSeat);
 }
 
 async function doEscape(i, kind) {
   const token = state.token;
   state.phase = 'passing';
-  if (state.listen && state.listen.who === i && state.listen.atC === state.C && state.listen.pop) {
-    state.publicHint = { atC: state.C, by: i };
-  }
+  const knewPop = state.listen && state.listen.who === i && state.listen.atC === state.C && state.listen.pop;
+  if (knewPop) state.publicHint = { atC: state.C, by: i };
+
   if (kind === 'toast') {
     audio.clink();
+    party.toastFx(i);
+    if (i > 0) party.guests[i].setMood('toast', 1.1);
     showBanner(`${nameOf(i)} RAISED A TOAST \u2014 TURN SKIPPED!`, 'gold');
   } else {
     state.dir *= -1;
     audio.whoosh();
     party.spinFlourish(state.dir);
+    dirBadge.classList.add('flip');
+    setTimeout(() => dirBadge.classList.remove('flip'), 360);
     showBanner('SPIN! ORDER REVERSED \u2014 PASSED BACK!', 'gold');
   }
-  const pos = i === 0 ? new THREE.Vector3(0, 0.5, 1.0) : party.guestHeadWorld(i, new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0));
+
+  const nextSeat = nextAlive(i, state.dir);
+  if (i === 0 && nextSeat > 0) {
+    state.lastPlayerTrap = { bottle: state.bottleNum, mode: 'dodge', victim: nextSeat };
+    if (knewPop || nextRisk() >= 0.33) {
+      awardScore(100, party.corkWorld(new THREE.Vector3()), 5);
+    }
+  }
+  const pos = i === 0 ? new THREE.Vector3(0, 0.55, 0.9) : party.guestHeadWorld(i, new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0));
   popupAt(pos, kind === 'toast' ? 'CHEERS!' : 'SPIN!', '#ffe39a', true);
   updateHud();
-  if (!(await wait(kind === 'spin' ? 1000 : 800, token))) return;
-  beginTurn(nextAlive(i, state.dir));
+  if (!(await wait(kind === 'spin' ? 820 : 680, token))) return;
+  beginTurn(nextSeat);
 }
 
 // ---- PLAYER ACTIONS ----
-function usePlayerProp(idx) {
+async function usePlayerProp(idx) {
   if (state.phase !== 'player_turn') return;
   const me = state.players[0];
   const id = me.props[idx];
@@ -609,27 +899,43 @@ function usePlayerProp(idx) {
   audio.startMusic();
   if (id === 'listen' && knownNext(0) !== null) return;
   if (id === 'dare' && state.pendingDare > 0) return;
+  const token = state.token;
   me.props.splice(idx, 1);
+  state.newestPropIdx = -1;
+
   if (id === 'listen') {
+    state.usedListen = true;
+    state.phase = 'passing';
+    state.camMode = 'listen';
     const pop = state.C + 1 === state.P;
     state.listen = { who: 0, atC: state.C, pop };
     audio.listen();
-    party.listenFx();
-    setTimeout(() => audio.verdict(pop), 650);
-    showBanner(pop ? 'YOU HEAR IT STRAIN... NEXT CLICK POPS!' : 'ALL QUIET... NEXT CLICK IS SAFE', pop ? 'danger' : 'safe');
+    party.listenFx(pop);
+    showBanner('LISTENING TO THE CORK...', 'gold');
+    updateHud();
+    if (!(await wait(620, token))) return;
+    audio.verdict(pop);
+    showBanner(pop ? 'CREAKING!! NEXT CLICK WILL POP!' : 'ALL QUIET! NEXT CLICK IS SAFE!', pop ? 'danger' : 'safe');
+    popupAt(party.corkWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.16, 0)), pop ? 'WILL POP!!' : 'SAFE CLICK!', pop ? '#ff7c68' : '#8ff5be', true);
+    if (!(await wait(420, token))) return;
+    state.phase = 'player_turn';
+    state.camMode = 'table';
     updateHud();
   } else if (id === 'toast' || id === 'spin') {
     doEscape(0, id);
   } else if (id === 'dare') {
+    state.usedDare = true;
     state.pendingDare = 2;
     audio.dare();
     const target = nextAlive(0, state.dir);
-    party.dareFx(target);
+    state.lastPlayerTrap = { bottle: state.bottleNum, mode: 'dare', victim: target };
+    party.dareFx(target, 0);
     if (target > 0) {
-      party.guests[target].setMood('shocked', 1.3);
+      party.guests[target].setMood('shocked', 1.4);
       say(target, 'W-what?!');
     }
-    showBanner(`DARE! ${nameOf(target)} MUST TWIST 2+`, 'danger');
+    awardScore(75, party.corkWorld(new THREE.Vector3()), 4);
+    showBanner(`DARE! ${nameOf(target)} MUST TWIST 2+ CLICKS!`, 'danger');
     updateHud();
   }
 }
@@ -638,24 +944,39 @@ async function startPlayerTwist() {
   if (state.phase !== 'player_turn') return;
   const token = state.token;
   state.phase = 'twisting';
+  state.camMode = 'twist_self';
   state.firstTwistDone = true;
+  state.twistClicksLive = 0;
   btnTwist.classList.add('holding');
   updateHud();
   const min = Math.max(1, state.dareMin);
   let clicks = 0;
-  if (!(await wait(110, token))) return;
+  if (!(await wait(65, token))) return;
   for (;;) {
     const popped = doClick(0);
     clicks++;
+    state.twistClicksLive = clicks;
     setPips(clicks);
     if (popped) return;
+    updateHud();
     if (clicks >= 3) break;
     if (!hold.pressed && clicks >= min) break;
-    if (!(await waitUntil(560, token, () => !hold.pressed && clicks >= min))) return;
+    hold.charging = true;
+    hold.chargeStart = performance.now();
+    hold.chargeDur = 450;
+    audio.chargePulse(clicks);
+    if (!(await waitUntil(hold.chargeDur, token, () => !hold.pressed && clicks >= min))) return;
+    hold.charging = false;
+    party.setCharge(0);
+    twistFill.style.width = '0%';
     if (state.phase !== 'twisting') return;
     if (!hold.pressed && clicks >= min) break;
   }
+  hold.charging = false;
+  party.setCharge(0);
+  twistFill.style.width = '0%';
   btnTwist.classList.remove('holding');
+  state.camMode = 'table';
   endTwistTurn(0);
 }
 
@@ -667,9 +988,9 @@ async function runAiTurn(i) {
   const style = GUESTS[i].style;
   const has = (id) => p.props.indexOf(id) !== -1;
   const use = (id) => p.props.splice(p.props.indexOf(id), 1);
-  g.setMood('think', 1.4);
-  if (Math.random() < 0.35) say(i, pick(QUIPS[i].think), 1.4);
-  if (!(await wait(650 + Math.random() * 400, token))) return;
+  g.setMood('think', 1.1);
+  if (Math.random() < 0.4) say(i, pick(QUIPS[i].think), 1.3);
+  if (!(await wait(380 + Math.random() * 240, token))) return;
 
   let know = knownNext(i);
   let risk = nextRisk();
@@ -681,12 +1002,14 @@ async function runAiTurn(i) {
     state.listen = { who: i, atC: state.C, pop };
     know = pop ? 'pop' : 'safe';
     audio.listen();
-    party.listenFx();
-    g.setMood(pop ? 'nervous' : 'smug', 1.6);
-    say(i, pick(pop ? QUIPS[i].listenPop : QUIPS[i].listenSafe), 1.6);
+    party.listenFx(null);
+    g.setMood('listen', 1.1);
     showBanner(`${p.name} LISTENS TO THE CORK...`);
     updateHud();
-    if (!(await wait(1250, token))) return;
+    if (!(await wait(700, token))) return;
+    g.setMood(pop ? 'nervous' : 'smug', 1.5);
+    say(i, pick(pop ? QUIPS[i].listenPop : QUIPS[i].listenSafe), 1.5);
+    if (!(await wait(520, token))) return;
   }
 
   // ESCAPE with TOAST / SPIN
@@ -699,15 +1022,14 @@ async function runAiTurn(i) {
   if (wantEscape && (canToast || canSpin)) {
     let kind = canToast ? 'toast' : 'spin';
     if (canToast && canSpin) {
-      // Cunning guests aim the danger straight at YOU
       const nextT = nextAlive(i, state.dir);
       const nextS = nextAlive(i, -state.dir);
       if (style === 'cunning') kind = nextS === 0 ? 'spin' : 'toast';
       else kind = nextT === 0 ? 'toast' : (Math.random() < 0.5 ? 'toast' : 'spin');
     }
     use(kind);
-    g.setMood('smug', 1.4);
-    say(i, pick(QUIPS[i].dodge), 1.5);
+    g.setMood(kind === 'toast' ? 'toast' : 'smug', 1.3);
+    say(i, pick(QUIPS[i].dodge), 1.4);
     doEscape(i, kind);
     return;
   }
@@ -719,12 +1041,13 @@ async function runAiTurn(i) {
     state.pendingDare = 2;
     const target = nextAlive(i, state.dir);
     audio.dare();
-    party.dareFx(target);
-    say(i, pick(QUIPS[i].dare), 1.4);
+    g.setMood('dare', 1.1);
+    party.dareFx(target, i);
+    say(i, pick(QUIPS[i].dare), 1.3);
     if (target > 0) party.guests[target].setMood('shocked', 1.2);
     showBanner(`${p.name} DARES ${nameOf(target)}: TWIST 2+!`, 'danger');
     updateHud();
-    if (!(await wait(900, token))) return;
+    if (!(await wait(720, token))) return;
   }
 
   // How many clicks?
@@ -743,21 +1066,21 @@ async function runAiTurn(i) {
   }
   k = Math.min(3, Math.max(k, state.dareMin));
 
-  g.setMood('twist', 6);
-  if (Math.random() < 0.3) say(i, pick(QUIPS[i].twist), 1.2);
+  g.setMood('twist', 5);
+  if (Math.random() < 0.35) say(i, pick(QUIPS[i].twist), 1.1);
   for (let c = 0; c < k; c++) {
-    if (!(await wait(c === 0 ? 300 : 480, token))) return;
+    if (!(await wait(c === 0 ? 220 : 370, token))) return;
     if (state.phase !== 'ai_turn') return;
     const popped = doClick(i);
     if (popped) return;
   }
-  g.setMood(state.redThisTurn > 0 ? 'smug' : 'idle', 1.1);
+  g.setMood(state.redThisTurn > 0 ? 'smug' : 'idle', 1.0);
   endTwistTurn(i);
 }
 
 // ---- END OF MATCH ----
 function rankPlayers() {
-  return [...state.players].sort((a, b) => (b.lives - a.lives) || (b.bravery - a.bravery) || (a.idx === 0 ? -1 : (b.idx === 0 ? 1 : 0)));
+  return [...state.players].sort((a, b) => (b.lives - a.lives) || (b.score - a.score) || (a.idx === 0 ? -1 : (b.idx === 0 ? 1 : 0)));
 }
 
 const ORD = ['1ST', '2ND', '3RD', '4TH'];
@@ -765,35 +1088,41 @@ const ORD = ['1ST', '2ND', '3RD', '4TH'];
 async function finishMatch(kind) {
   const token = state.token;
   state.phase = 'end';
+  state.camMode = kind === 'lose' ? 'table' : 'celebrate';
   hold.pressed = false;
+  hold.charging = false;
   audio.setTension(0);
+  if (kind !== 'lose') {
+    state.score += 500;
+    state.players[0].score = state.score;
+  }
+  state.scoreVis = state.score;
   const ranking = rankPlayers();
   const youRank = ranking.findIndex((p) => p.idx === 0) + 1;
   const win = kind === 'sweep' || (kind === 'midnight' && youRank === 1);
-  const myBravery = state.players[0].bravery;
   let best = 0;
-  try { best = Number(localStorage.getItem('popTheCorkBest') || 0); } catch (e) { best = 0; }
-  if (myBravery > best) {
-    best = myBravery;
-    try { localStorage.setItem('popTheCorkBest', String(best)); } catch (e) { /* ignore */ }
+  try { best = Number(localStorage.getItem('popTheCorkScoreBest') || 0); } catch (e) { best = 0; }
+  if (state.score > best) {
+    best = state.score;
+    try { localStorage.setItem('popTheCorkScoreBest', String(best)); } catch (e) { /* ignore */ }
   }
   updateHud();
 
   if (kind === 'lose') {
     for (let g = 1; g <= 3; g++) party.guests[g].setMood('laugh', 2.5);
     audio.trombone();
-    if (!(await wait(1500, token))) return;
+    if (!(await wait(1350, token))) return;
   } else {
-    showBanner(kind === 'sweep' ? 'LAST DRY GUEST! SKIP TO MIDNIGHT...' : 'THE CLOCK STRIKES MIDNIGHT...', 'gold');
+    showBanner(kind === 'sweep' ? 'LAST DRY GUEST! MIDNIGHT BONUS +500!' : 'MIDNIGHT! +500 SURVIVAL BONUS!', 'gold');
     clockText.textContent = '11:59 PM';
-    if (!(await wait(1100, token))) return;
+    if (!(await wait(950, token))) return;
     for (const n of ['3', '2', '1']) {
       showCallout(n, 'count');
       audio.countdownBeep(false);
-      if (!(await wait(780, token))) return;
+      if (!(await wait(700, token))) return;
     }
     clockText.textContent = '12:00 AM';
-    bottleText.textContent = 'HAPPY 2027';
+    bottleText.textContent = '2027!';
     showCallout('HAPPY NEW YEAR!', 'ny');
     audio.countdownBeep(true);
     audio.auldLangSyne();
@@ -801,7 +1130,7 @@ async function finishMatch(kind) {
     state.gold = 0.9;
     for (let g = 1; g <= 3; g++) party.guests[g].setMood('cheer', 7);
     vibrate([40, 60, 40, 60, 120]);
-    if (!(await wait(2700, token))) return;
+    if (!(await wait(2400, token))) return;
   }
 
   document.body.classList.add('state-end');
@@ -814,9 +1143,9 @@ async function finishMatch(kind) {
       <span class="r">${ORD[r]}</span>
       <span class="n">${p.idx === 0 ? 'YOU' : p.name}</span>
       <span class="l">${p.out ? '<em>SOAKED</em>' : glassIcons(p.lives)}</span>
-      <span class="b">${p.bravery}<small>BRAVE</small></span>
+      <span class="b">${p.score}<small>PTS</small></span>
     </li>`).join('');
-  statBravery.textContent = String(myBravery);
+  statBravery.textContent = String(state.score);
   statBest.textContent = String(best);
   statBottles.textContent = String(state.bottleNum);
   btnReplay.textContent = win ? 'PLAY AGAIN' : 'REMATCH';
@@ -844,6 +1173,8 @@ const releaseHold = () => {
 btnTwist.addEventListener('pointerup', releaseHold);
 btnTwist.addEventListener('pointercancel', releaseHold);
 btnTwist.addEventListener('lostpointercapture', releaseHold);
+window.addEventListener('pointerup', releaseHold);
+window.addEventListener('pointercancel', releaseHold);
 btnTwist.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !e.repeat) {
@@ -873,16 +1204,25 @@ btnSound.addEventListener('click', () => {
   iconOff.classList.toggle('hidden', !muted);
 });
 
-// Poke a guest for a cheeky reaction
+// Direct 3D Bottle Hold-to-Twist OR Poke a Guest for a Cheeky Reaction!
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let lastPoke = 0;
 canvas.addEventListener('pointerdown', (e) => {
-  const now = performance.now();
-  if (now - lastPoke < 500) return;
+  firstGesture();
   const r = canvas.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
+
+  // Tapping/holding directly on the 3D Champagne Bottle twists it!
+  if (state.phase === 'player_turn' && raycaster.intersectObject(party.bottleRig, true).length) {
+    hold.pressed = true;
+    startPlayerTwist();
+    return;
+  }
+
+  const now = performance.now();
+  if (now - lastPoke < 450) return;
   for (let i = 1; i <= 3; i++) {
     if (state.players[i] && state.players[i].out) continue;
     if (raycaster.intersectObject(party.guests[i].root, true).length) {
@@ -895,12 +1235,17 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 
-// ---- LAYOUT & CAMERA ----
+// ---- LAYOUT & CINEMATIC CAMERA DIRECTOR ----
 let postFX = null;
 let reduced = false;
-const camTarget = new THREE.Vector3(0, 1.5, -0.42);
+const inspectParam = { fox: 1, bear: 2, penguin: 3 }[new URLSearchParams(location.search).get('inspect')] || 0;
+const baseTarget = new THREE.Vector3(0, 1.5, -0.42);
 const camDir = new THREE.Vector3(0, Math.sin(0.64), Math.cos(0.64));
 const basePos = new THREE.Vector3();
+const curCamPos = new THREE.Vector3();
+const curCamTarget = new THREE.Vector3().copy(baseTarget);
+const desiredPos = new THREE.Vector3();
+const desiredTarget = new THREE.Vector3();
 
 function handleResize() {
   const rect = stageEl.getBoundingClientRect();
@@ -922,16 +1267,17 @@ function handleResize() {
   const dist = Math.max(6.2, 1.6 / (halfTan * camera.aspect) - 0.3);
   camera.setViewOffset(stageW, visH, 0, 0, stageW, stageH);
   camera.updateProjectionMatrix();
-  basePos.copy(camTarget).addScaledVector(camDir, dist);
-  const inspect = { fox: 1, bear: 2, penguin: 3 }[new URLSearchParams(location.search).get('inspect')];
-  if (inspect) {
+  basePos.copy(baseTarget).addScaledVector(camDir, dist);
+  if (inspectParam) {
     party.root.updateMatrixWorld(true);
-    const hp = party.guestHeadWorld(inspect, new THREE.Vector3());
-    camTarget.copy(hp).add(new THREE.Vector3(0, -0.15, 0));
+    const hp = party.guestHeadWorld(inspectParam, new THREE.Vector3());
+    baseTarget.copy(hp).add(new THREE.Vector3(0, -0.15, 0));
     basePos.copy(hp).add(new THREE.Vector3(0, 0.35, 1.7));
   }
-  camera.position.copy(basePos);
-  camera.lookAt(camTarget);
+  curCamPos.copy(basePos);
+  curCamTarget.copy(baseTarget);
+  camera.position.copy(curCamPos);
+  camera.lookAt(curCamTarget);
 
   const w = Math.max(2, Math.floor(stageW * dpr));
   const h = Math.max(2, Math.floor(stageH * dpr));
@@ -942,9 +1288,11 @@ window.addEventListener('resize', handleResize);
 if (window.ResizeObserver) new ResizeObserver(() => handleResize()).observe(panelEl);
 handleResize();
 
-// ---- FX CANVAS ----
+// ---- FX CANVAS (Flying Gold Coins + Foam Splats + Popups) ----
 function renderFx(dt) {
   fxCtx.clearRect(0, 0, stageW, stageH);
+
+  // Foam splats on player soak
   for (let i = foamSplats.length - 1; i >= 0; i--) {
     const f = foamSplats[i];
     f.life -= dt * 0.55;
@@ -965,18 +1313,58 @@ function renderFx(dt) {
     }
     fxCtx.restore();
   }
+
+  // Flying golden party coins arcing straight into the Score Pill!
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const c = coins[i];
+    c.t += dt / c.dur;
+    if (c.t < 0) continue;
+    if (c.t >= 1) {
+      state.scoreVis = Math.min(state.score, state.scoreVis + c.pts);
+      scoreVal.textContent = String(Math.round(state.scoreVis));
+      bumpScorePill();
+      audio.coinTick(c.idx);
+      coins.splice(i, 1);
+      continue;
+    }
+    const u = c.t;
+    const inv = 1 - u;
+    const x = inv * inv * c.sx + 2 * inv * u * c.cx + u * u * c.tx;
+    const y = inv * inv * c.sy + 2 * inv * u * c.cy + u * u * c.ty;
+    const w = Math.max(2.5, Math.abs(Math.cos(c.spin + u * 10)) * 9);
+    fxCtx.save();
+    fxCtx.translate(x, y);
+    fxCtx.fillStyle = '#ffe585';
+    fxCtx.strokeStyle = '#996414';
+    fxCtx.lineWidth = 2;
+    fxCtx.beginPath();
+    fxCtx.ellipse(0, 0, w, 9, 0, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.stroke();
+    fxCtx.fillStyle = '#fff9de';
+    fxCtx.beginPath();
+    fxCtx.ellipse(-w * 0.25, -2, w * 0.35, 3, 0, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.restore();
+  }
+
+  // Floating impact popups (crisp dark backdrop stroke & glow so text pops over white fur!)
   for (let i = popups.length - 1; i >= 0; i--) {
     const p = popups[i];
-    p.life -= dt * 1.1;
-    p.y -= dt * 34;
+    p.life -= dt * 1.05;
+    p.y -= dt * 36;
     if (p.life <= 0) { popups.splice(i, 1); continue; }
     fxCtx.save();
-    fxCtx.globalAlpha = Math.min(1, p.life * 2);
-    fxCtx.font = p.big ? '900 18px Georgia, serif' : '800 13px Georgia, serif';
+    fxCtx.globalAlpha = Math.min(1, p.life * 2.3);
+    fxCtx.font = p.big ? '900 18px Georgia, serif' : '800 13.5px Georgia, serif';
     fxCtx.textAlign = 'center';
-    fxCtx.lineWidth = 4;
-    fxCtx.strokeStyle = 'rgba(12, 8, 14, 0.92)';
+    fxCtx.lineJoin = 'round';
+    fxCtx.lineWidth = p.big ? 6.5 : 4.5;
+    fxCtx.strokeStyle = 'rgba(10, 6, 14, 0.96)';
+    fxCtx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    fxCtx.shadowBlur = 8;
     fxCtx.strokeText(p.text, p.x, p.y);
+    fxCtx.shadowBlur = 0;
     fxCtx.fillStyle = p.color;
     fxCtx.fillText(p.text, p.x, p.y);
     fxCtx.restore();
@@ -1004,6 +1392,7 @@ let last = performance.now();
 let frame = 0;
 let slow = 0;
 const lookTmp = new THREE.Vector3();
+const guestFocusTmp = new THREE.Vector3();
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -1026,16 +1415,66 @@ function animate(now) {
   state.camShake = Math.max(0, state.camShake - dt * 2.2);
   state.tensionVis += (state.tension - state.tensionVis) * Math.min(1, dt * 4);
 
+  // Live liquid-gold charge bar while holding twist!
+  if (hold.charging && state.phase === 'twisting') {
+    const ratio = Math.min(1, Math.max(0, (now - hold.chargeStart) / hold.chargeDur));
+    twistFill.style.width = `${Math.round(ratio * 100)}%`;
+    party.setCharge(ratio);
+  } else if (state.phase !== 'twisting') {
+    if (twistFill.style.width !== '0%') twistFill.style.width = '0%';
+    party.setCharge(0);
+  }
+
+  // Smooth score catch-up when no coins are mid-flight
+  if (coins.length === 0 && state.scoreVis < state.score) {
+    state.scoreVis = state.score;
+    scoreVal.textContent = String(state.score);
+  }
+
   party.corkWorld(lookTmp);
   party.update(simDt, lookTmp, audio);
 
+  // Dynamic Cinematic Camera Choreography (skipped during ?inspect close-up mode)
+  if (!inspectParam) {
+    desiredPos.copy(basePos);
+    desiredTarget.copy(baseTarget);
+    if (state.camMode === 'twist_self') {
+      const zoom = 0.55 + state.twistClicksLive * 0.16;
+      desiredPos.addScaledVector(camDir, -zoom);
+      desiredTarget.lerp(lookTmp, 0.25);
+    } else if (state.camMode === 'listen') {
+      desiredPos.addScaledVector(camDir, -1.15);
+      desiredTarget.lerp(lookTmp, 0.45);
+    } else if (state.camMode === 'guest_focus' && state.camSeat > 0) {
+      party.guestHeadWorld(state.camSeat, guestFocusTmp);
+      desiredPos.x += guestFocusTmp.x * 0.24;
+      desiredPos.addScaledVector(camDir, -0.35);
+      desiredTarget.lerp(guestFocusTmp, 0.18);
+    } else if (state.camMode === 'pop') {
+      desiredPos.addScaledVector(camDir, -0.62);
+      if (state.camSeat > 0) {
+        party.guestHeadWorld(state.camSeat, guestFocusTmp);
+        desiredTarget.lerp(guestFocusTmp, 0.26);
+      } else {
+        desiredTarget.lerp(lookTmp, 0.35);
+      }
+    } else if (state.camMode === 'celebrate') {
+      desiredPos.x += Math.sin(now * 0.0009) * 0.45;
+      desiredTarget.y += 0.32;
+    }
+
+    const camLerp = Math.min(1, dt * (state.camMode === 'pop' ? 9 : 4.8));
+    curCamPos.lerp(desiredPos, camLerp);
+    curCamTarget.lerp(desiredTarget, camLerp);
+  }
+
   const sh = state.camShake * state.camShake;
   camera.position.set(
-    basePos.x + Math.sin(now * 0.00045) * 0.06 + (Math.random() - 0.5) * sh * 0.22,
-    basePos.y + (Math.random() - 0.5) * sh * 0.16,
-    basePos.z
+    curCamPos.x + Math.sin(now * 0.00045) * 0.06 + (Math.random() - 0.5) * sh * 0.24,
+    curCamPos.y + (Math.random() - 0.5) * sh * 0.18,
+    curCamPos.z
   );
-  camera.lookAt(camTarget);
+  camera.lookAt(curCamTarget);
 
   if (frame % 2 === 0) renderer.shadowMap.needsUpdate = true;
   postFX.render(scene3, camera, { gold: state.gold, foam: state.foam, tension: state.tensionVis * 0.6 }, reduced);
