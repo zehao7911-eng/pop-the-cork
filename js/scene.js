@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-import { Guest, SEAT_POS } from './guests.js';
+import { Guest, SEAT_POS } from './guests.js?v=2';
 
 export { SEAT_POS };
 export const SEAT_ANGLE = SEAT_POS.map((p) => Math.atan2(p.x, p.z));
@@ -750,7 +750,7 @@ export class PartyScene {
     this.corkTargetY = Math.min(this.corkTargetY + (danger ? 0.022 : 0.015), this.corkBaseY + 0.165);
     this.shake = Math.max(this.shake, danger ? 0.85 : 0.42);
     this.bottleSquash = danger ? 1.0 : 0.65;
-    if (actorSeat > 0 && this.guests[actorSeat]) this.guests[actorSeat].twistPunch();
+    if (actorSeat > 0 && this.guests[actorSeat] && this.guests[actorSeat].twistPunch) this.guests[actorSeat].twistPunch();
     const top = this.corkWorld(tmpV2);
     const sparkCount = danger ? 14 : 7;
     for (let i = 0; i < sparkCount; i++) {
