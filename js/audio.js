@@ -315,6 +315,39 @@ export class PartyAudio {
     this._tone(1400, this.ctx.currentTime, 0.04, { type: 'sine', gain: 0.08 });
   }
 
+  hiss(intensity = 0.5) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.24, { type: 'highpass', freq: 3800, gain: 0.14 + intensity * 0.16, sweepTo: 6500, attack: 0.01 });
+  }
+
+  chargePulse(step) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const freq = 320 + step * 110;
+    this._tone(freq, t, 0.08, { type: 'triangle', gain: 0.09, glide: freq * 1.18 });
+  }
+
+  coinTick(idx = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const notes = [79, 81, 83, 84, 86, 88, 91, 93, 96];
+    const n = notes[Math.min(notes.length - 1, idx)];
+    this._tone(NOTE(n), t, 0.18, { type: 'sine', gain: 0.11, attack: 0.003 });
+    this._tone(NOTE(n + 12), t, 0.1, { type: 'triangle', gain: 0.04, attack: 0.003 });
+  }
+
+  jackpot() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => {
+      this._tone(NOTE(n), t + i * 0.045, 0.45, { type: 'triangle', gain: 0.13, attack: 0.006 });
+    });
+    [48, 55, 60].forEach((n) => {
+      this._tone(NOTE(n), t + 0.12, 0.55, { type: 'sawtooth', gain: 0.045, attack: 0.02 });
+    });
+  }
+
   chime() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
