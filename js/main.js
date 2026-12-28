@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { createPartyTextures } from './textures.js?v=2';
-import { PartyScene } from './scene.js?v=2';
-import { PartyAudio } from './audio.js?v=2';
-import { PartyPostFX } from './postfx.js?v=2';
+import { createPartyTextures } from './textures.js?v=3';
+import { PartyScene } from './scene.js?v=3';
+import { PartyAudio } from './audio.js?v=3';
+import { PartyPostFX } from './postfx.js?v=3';
 
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 520;
 const MAX_DPR = IS_MOBILE ? 1.5 : 1.75;
@@ -1264,7 +1264,7 @@ function handleResize() {
   camera.fov = 50;
   camera.aspect = stageW / visH;
   const halfTan = Math.tan(THREE.MathUtils.degToRad(25));
-  const dist = Math.max(6.2, 1.6 / (halfTan * camera.aspect) - 0.3);
+  const dist = Math.max(6.55, 2.04 / (halfTan * camera.aspect) - 0.15);
   camera.setViewOffset(stageW, visH, 0, 0, stageW, stageH);
   camera.updateProjectionMatrix();
   basePos.copy(baseTarget).addScaledVector(camDir, dist);
